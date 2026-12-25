@@ -190,7 +190,7 @@ test('the slash menu changes the block type', async ({ page }) => {
   await editor(page).click();
   await page.keyboard.type('/');
   const list = page.getByRole('listbox', { name: 'Block type' });
-  await expect(list.getByRole('option')).toHaveCount(9);
+  await expect(list.getByRole('option')).toHaveCount(10);
   await page.keyboard.type('h1');
   await expect(list.getByRole('option')).toHaveText(['Heading 1']);
   await page.keyboard.press('Enter');

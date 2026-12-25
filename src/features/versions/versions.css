@@ -103,3 +103,8 @@
 .changes del::before {
   content: " (removed:) ";
 }
+.dialog .switch {
+  margin: 0 -20px;
+  padding: 0 20px;
+  background: var(--raised);
+}

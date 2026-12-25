@@ -1,5 +1,5 @@
 import type { Node } from '@tiptap/pm/model';
-import { Fragment, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { compareDocs, type Part, type Row, type Token } from '../../core/compare';
 import { plural } from '../../ui/format';
 import { CitationLabel } from '../references/CitationLabel';
@@ -60,8 +60,15 @@ function Line({ row: { type, change, moved, parts } }: { row: Row }) {
 }
 
 function Words({ part: { change, tokens } }: { part: Part }) {
-  const content = tokens.map((token, i): ReactNode => (token.node ? <Atom key={i} token={token} /> : token.text));
-  return change === 'added' ? <ins>{content}</ins> : change === 'removed' ? <del>{content}</del> : <Fragment>{content}</Fragment>;
+  // The space before the first word is not underlined or struck through.
+  const space = tokens[0].text.match(/^\s*/)![0];
+  const content = tokens.map((token, i): ReactNode => (token.node ? <Atom key={i} token={token} /> : i ? token.text : token.text.trimStart()));
+  return (
+    <>
+      {space}
+      {change === 'added' ? <ins>{content}</ins> : change === 'removed' ? <del>{content}</del> : content}
+    </>
+  );
 }
 
 function Atom({ token }: { token: Token }) {

@@ -76,9 +76,14 @@ function blocksOf(doc: Node): Block[] {
   return blocks;
 }
 
+interface Step<T = Token> {
+  change: Change;
+  item: T;
+}
+
 /** The shortest way from one list to the other (Myers). What stayed is taken from `b`. */
-function diff<T extends { key: string }>(a: T[], b: T[]): { change: Change; item: T }[] {
-  const out: { change: Change; item: T }[] = [];
+function diff<T extends { key: string }>(a: T[], b: T[]): Step<T>[] {
+  const out: Step<T>[] = [];
   let start = 0;
   while (start < a.length && start < b.length && a[start].key === b[start].key) start++;
   let [endA, endB] = [a.length, b.length];
@@ -131,9 +136,54 @@ function diff<T extends { key: string }>(a: T[], b: T[]): { change: Change; item
 }
 
 const words = (tokens: Token[]) => tokens.filter((t) => t.isWord).length;
+const isBreak = (token: Token) => token.key.endsWith(BREAK);
+
+/** The tokens of `block`. Unless most of its words are in `others`, they are made to match nothing: it is another paragraph, not a part of one. */
+function alone(block: Block, others: Set<string>, side: string): Token[] {
+  const own = block.tokens.filter((t) => t.isWord || (t.node && !isBreak(t)));
+  if (own.filter((t) => others.has(t.key)).length * 2 > own.length) return block.tokens;
+  return block.tokens.map((t) => ({ ...t, key: `${side}${t.key}` }));
+}
+
+/** Of the equally short ways, the one a reader would choose: words stay in their paragraph, and paragraphs come and go whole. */
+function settle(steps: Step[]): Step[] {
+  const out: Step[] = [];
+  for (let from = 0; from < steps.length; ) {
+    if (steps[from].change === 'same') {
+      out.push(steps[from++]);
+      continue;
+    }
+    let to = from;
+    while (to < steps.length && steps[to].change !== 'same') to++;
+    const gap = steps.slice(from, to);
+    from = to;
+    const removed = gap.filter((s) => s.change === 'removed');
+    const added = gap.filter((s) => s.change === 'added');
+    if (removed.length && added.length) {
+      const [r, a] = [removed, added].map((list) => (list.findIndex((s) => isBreak(s.item)) + list.length + 1) % (list.length + 1));
+      out.push(...removed.slice(0, r), ...added.slice(0, a), ...removed.slice(r), ...added.slice(a));
+      continue;
+    }
+    // "x ¶ y" + "¶ y" can also be read as "x" + "¶ y ¶ y", which leaves the first paragraph alone.
+    let back = 0;
+    while (back < gap.length && !isBreak(gap[(gap.length - back) % gap.length].item)) {
+      const before = out[out.length - 1 - back];
+      if (before?.change !== 'same' || before.item.key !== gap[gap.length - 1 - back].item.key) break;
+      back++;
+    }
+    if (!back || !isBreak(gap[gap.length - back].item)) {
+      out.push(...gap);
+      continue;
+    }
+    const { change } = gap[0];
+    const shifted = out.splice(out.length - back);
+    out.push(...[...shifted, ...gap.slice(0, -back)].map(({ item }) => ({ change, item })), ...gap.slice(-back).map(({ item }) => ({ change: 'same' as const, item })));
+  }
+  return out;
+}
 
 /** Puts what was removed before what was added, and takes stray words between two larger changes into them, because "the" alone says nothing. */
-function tidy(items: { change: Change; item: Token }[]): Part[] {
+function tidy(items: Step[]): Part[] {
   type Piece = Record<Change, Token[]>;
   const pieces: Piece[] = [];
   for (const { change, item } of items) {
@@ -177,24 +227,31 @@ export function compareDocs(before: Node, after: Node): Comparison {
   const moved = new Set(order.filter(({ change }) => change === 'added').map(({ item }) => item.block));
 
   // A passage is a block that is in both texts with what follows it, up to the next such block.
-  const passages = new Map<Block | null, { block: Block | null; old: Token[]; now: Token[] }>([[null, { block: null, old: [], now: [] }]]);
+  const passages = new Map<Block | null, { block: Block | null; old: Block[]; now: Block[] }>([[null, { block: null, old: [], now: [] }]]);
   let current: Block | null = null;
   for (const block of now) {
     if (pairs.has(block)) passages.set((current = block), { block, old: [], now: [] });
-    passages.get(current)!.now.push(...block.tokens);
+    passages.get(current)!.now.push(block);
   }
   current = null;
   for (const block of old) {
     current = place.get(block)?.block ?? current;
-    passages.get(current)!.old.push(...block.tokens);
+    passages.get(current)!.old.push(block);
   }
 
   const rows: Row[] = [];
   for (const passage of passages.values()) {
-    const items = diff(passage.old, passage.now);
+    const keys = (blocks: Block[]) => new Set(blocks.flatMap((block) => block.tokens.map((t) => t.key)));
+    const [oldKeys, nowKeys] = [keys(passage.old), keys(passage.now)];
+    const items = settle(
+      diff(
+        passage.old.flatMap((block) => (place.has(block) ? block.tokens : alone(block, nowKeys, '-'))),
+        passage.now.flatMap((block) => (pairs.has(block) ? block.tokens : alone(block, oldKeys, '+'))),
+      ),
+    );
     for (let from = 0; from < items.length; ) {
       let to = from + 1;
-      while (to < items.length && items[to].item.key !== BREAK) to++;
+      while (to < items.length && !isBreak(items[to].item)) to++;
       const { change, item } = items[from];
       const parts = tidy(items.slice(from + 1, to));
       if (parts.length) rows.push({ type: item.node!.type.name, change, moved: from === 0 && passage.block !== null && moved.has(passage.block), parts });

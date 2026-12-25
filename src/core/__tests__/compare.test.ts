@@ -31,6 +31,23 @@ describe('compareDocs', () => {
     expect(rows(before, doc(p('a', 'First. Second one.'), p('c', 'Third.'), p('d', 'Fourth.')))).toEqual(['{First.}', '-{ Second one.}', '{Third.}', '{Fourth.}']);
   });
 
+  it('keeps new words in their paragraph when the ones after it are deleted', () => {
+    const before = doc(p('a', 'It is yours to change.'), p('b', 'The words of an outline are a list.'), p('c', 'New words begin here.'), p('d', 'End.'));
+    expect(rows(before, doc(p('a', 'It is quite new words begin the end.')))).toEqual([
+      '{It is}-{ yours to change}+{ quite new words begin the end}{.}',
+      '--{The words of an outline are a list.}',
+      '--{New words begin here.}',
+      '--{End.}',
+    ]);
+    expect(rows(before, doc(p('a', 'It is yours to change.'), p('n', 'Something else came.'), p('m', 'The words of an outline are my list.')))).toEqual([
+      '{It is yours to change.}',
+      '++{Something else came.}',
+      '{The words of an outline are}-{ a}+{ my}{ list.}',
+      '--{New words begin here.}',
+      '--{End.}',
+    ]);
+  });
+
   it('takes stray words into larger changes', () => {
     expect(rows(doc(p('a', 'Long rivers carry the cold water of spring.')), doc(p('a', 'Nobody ever asked the people who live here.')))).toEqual([
       '-{Long rivers carry the cold water of spring}+{Nobody ever asked the people who live here}{.}',
@@ -45,8 +62,8 @@ describe('compareDocs', () => {
   });
 
   it('knows a text that was pasted in again', () => {
-    const before = doc(p('a', 'First here.'), p('b', 'Second here.'), p('c', 'Third here.'));
-    expect(rows(before, doc(p('x', 'First here.'), p('y', 'Second there.'), p('z', 'Third here.')))).toEqual(['{First here.}', '{Second}-{ here}+{ there}{.}', '{Third here.}']);
+    const before = doc(p('a', 'First here.'), p('b', 'Second one is here.'), p('c', 'Third here.'));
+    expect(rows(before, doc(p('x', 'First here.'), p('y', 'Second one is there.'), p('z', 'Third here.')))).toEqual(['{First here.}', '{Second one is}-{ here}+{ there}{.}', '{Third here.}']);
   });
 
   it('holds both texts, whatever was changed', () => {
@@ -56,7 +73,7 @@ describe('compareDocs', () => {
       const some = () => ['1', '2', '3', '4', '5', '6'].filter(() => int(3)).sort(() => int(3) - 1).map((id) => p(id, ...[text()].filter(Boolean)));
       const [before, after] = [doc(p('0', 'x'), ...some()), doc(...some(), p('7', 'y'))];
       const { rows: all } = compareDocs(before, after);
-      const side = (skip: string) => all.flatMap((row) => row.parts.filter((part) => part.change !== skip).flatMap((part) => part.tokens.map((token) => token.key)));
+      const side = (skip: string) => all.flatMap((row) => row.parts.filter((part) => part.change !== skip).flatMap((part) => part.tokens.map((token) => token.text.trim())));
       const plain = (d: typeof before) => d.textBetween(0, d.content.size, ' ').split(' ').filter(Boolean);
       expect(side('removed'), `seed ${seed}`).toEqual(plain(after));
       // Moved paragraphs stand at their new place.
