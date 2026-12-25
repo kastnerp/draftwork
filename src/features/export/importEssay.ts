@@ -8,7 +8,6 @@ import { parseDoc } from '../../editor/schema';
 import { toast } from '../../ui';
 import { plural } from '../../ui/format';
 import { storeImage } from '../images/files';
-import { citedIds } from '../references/atoms';
 import { parseBibtex, sameWork } from '../references/bibtex';
 import { bibInside, readLatex, type LatexText } from './readLatex';
 import { readMarkdown, type ImportedText } from './readMarkdown';
@@ -39,7 +38,7 @@ async function importEssay(file: File, files: File[], folderId: string | null): 
       const blob = typeof picture === 'string' ? await fetch(picture).then((r) => r.blob()) : picture;
       await storeImage(blob, id).catch(() => unread++);
     }
-    const cited = new Set(citedIds(doc));
+    const cited = new Set(latex?.text.cited);
     await db.references.bulkAdd(latex?.fresh.filter((ref) => cited.has(ref.id)) ?? []);
     const id = await createEssay({
       name: read.title || file.name.replace(/\.[^.]+$/, '') || 'Imported essay',

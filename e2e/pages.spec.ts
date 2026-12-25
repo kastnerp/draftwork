@@ -163,10 +163,10 @@ test('a LaTeX file comes in with its sources and pictures', async ({ page }) => 
   const tex = String.raw`\documentclass{article}\title{Rivers}\author{Ann Lee}
 \begin{document}\maketitle
 \section{Start}
-As \textbf{Lee} says \parencite[12]{lee}, and \cite{nobody}.
+As \textbf{Lee} says \parencite[12]{lee}, and \cite{nobody}.\footnote{See \cite[3]{kim}.}
 \begin{figure}\includegraphics{images/map}\caption{A map}\end{figure}
 \end{document}`;
-  const bib = '@book{lee, author = {Lee, Mina}, title = {Water}, year = {2019}}\n@book{other, author = {Other, O.}, title = {Not cited}, year = {2000}}';
+  const bib = '@book{lee, author = {Lee, Mina}, title = {Water}, year = {2019}}\n@book{kim, author = {Kim, Bo}, title = {In a note}, year = {2020}}\n@book{other, author = {Other, O.}, title = {Not cited}, year = {2000}}';
   await choose(page, () => panel(page, 'Export').getByRole('button', { name: 'Choose files' }).click(), [
     { name: 'paper.tex', mimeType: 'text/x-tex', buffer: Buffer.from(tex) },
     { name: 'refs.bib', mimeType: 'text/x-bibtex', buffer: Buffer.from(bib) },
@@ -182,6 +182,7 @@ As \textbf{Lee} says \parencite[12]{lee}, and \cite{nobody}.
   // Only what the essay cites joins the library, and the way back out gives the same essay.
   await page.goto('/#/references');
   await expect(page.getByText('Water')).toBeVisible();
+  await expect(page.getByText('In a note')).toBeVisible();
   await expect(page.getByText('Not cited')).toHaveCount(0);
 });
 

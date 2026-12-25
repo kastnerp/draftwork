@@ -60,7 +60,7 @@ describe('writeLatex', () => {
 
   it('writes citations as commands and brings the sources along', () => {
     const tex = write([p('a', cite(['lee'], 'pp. 12–14'), cite(['mul', 'lee'], 'ch. 3'), cite(['lee', 'gone']))]);
-    expect(tex).toContain('\\parencite[{12--14}]{lee2019}\\parencites[{ch. 3}]{muller2020}{lee2019}\\parencite{lee2019} (missing source)');
+    expect(tex).toContain('\\parencite[{12--14}]{lee2019}{\\parencites[{ch. 3}]{muller2020}{lee2019}}\\parencite{lee2019} (missing source)');
     expect(tex).toContain('\\begin{filecontents*}[overwrite]{my-essay.bib}\n@book{lee2019,\n  author = {Lee, Ann},\n  title = {{Paths \\& \\{roads\\}}},');
     expect(tex).toContain('\\printbibliography[title={References}]');
     expect(write([p('a', 'No sources.')])).not.toContain('biblatex');
@@ -85,6 +85,13 @@ describe('writeLatex', () => {
   it('asks for LuaLaTeX only for text that needs it', () => {
     expect(write([p('a', 'Größe – “Œuvre” …')])).not.toContain('lualatex');
     expect(write([p('a', '日本')])).toContain('% !TeX program = lualatex');
+    expect(write([p('a', 'Ħal ŧ')])).toContain('% !TeX program = lualatex');
+    expect(write([p('a', '5 − 3 is 10⁶')])).not.toContain('lualatex');
+  });
+
+  it('writes signs that stop LaTeX or that its fonts lack in another way', () => {
+    expect(body(p('a', 'a\u0007b\u2003c\u200bd\u2009e m² 10⁻⁶ CO₂'))).toBe('ab cd\\thinspace{}e m\\textsuperscript{2} 10\\textsuperscript{-6} CO\\textsubscript{2}');
+    expect(write([p('a', '−')])).toContain('\\DeclareUnicodeCharacter{2212}{\\textminus}');
   });
 
   it('puts pictures next to the text in a ZIP file that unzip accepts', async () => {
@@ -114,6 +121,11 @@ describe('writeBibtex', () => {
     expect(read.keys).toEqual([...keys.values()]);
     expect(read.keys).toEqual(['lee2019', 'muller2020', 'lee2019-2']);
     expect(read.references).toEqual(library.map(({ id: _, ...ref }) => ref));
+  });
+
+  it('keeps signs that BibTeX has another meaning for', () => {
+    const title = 'A~B \\ C -- D ``x 10⁶ non\u2011stop';
+    expect(parseBibtex(writeBibtex([{ ...lee, title }]).text).references[0].title).toBe(title);
   });
 });
 
@@ -209,5 +221,78 @@ As \citet{lee2019} and others \citep[see][12--14]{muller2020,nobody} say, QUOTE'
     expect(para('\\begin{nosuch}[Name] Kept \\end{nosuch}')).toEqual(['[Name] Kept']);
     expect(shapes('')).toEqual([['paragraph']]);
     expect(para('a\\\\[2pt]b\\\\')).toEqual(['ahardBreakb']);
+    const long = '\\newcommand{\\tm}{TM}' + 'A \\tm{} '.repeat(6000);
+    expect(para(long)[0].match(/TM/g)).toHaveLength(6000);
+    expect(para('\\newcommand{\\a}{xxxxxxxxxx}\\newcommand{\\b}{\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a}\\newcommand{\\c}{\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b}' + '\\c '.repeat(3000))[0]).toContain('\\a');
+  });
+
+  it('stays fast when nothing is closed', () => {
+    for (const part of ['\\url{', '\\item[', '\\\\[', '\\verb|', '\\title[', '{a', '\\iffalse ']) {
+      const start = performance.now();
+      try {
+        read(part.repeat(40_000));
+      } catch (error) {
+        expect((error as Error).message).toMatch(/too many braces/);
+      }
+      expect(performance.now() - start).toBeLessThan(2000);
+    }
+    expect(parseBibtex('@book{'.repeat(40_000)).references).toEqual([]);
+  });
+
+  it('keeps words apart, and together, around commands that print nothing', () => {
+    expect(para('The river\\index{river} flows.\\label{a} Then\\hspace{0pt} on.')).toEqual(['The river flows. Then on.']);
+    expect(para('\\newcommand{\\wb}{Water Board\\xspace}The \\wb met. The \\wb, a \\wb{} b')).toEqual(['The Water Board met. The Water Board, a Water Board b']);
+    expect(para('\\newcommand{\\be}{\\begin{quote}}\\newcommand{\\ee}{\\end{quote}}A\\be B \\ee C')).toEqual(['A', 'paragraph,B', 'C']);
+  });
+
+  it('takes a % in program code as a sign', () => {
+    expect(para('Use \\verb|%d| now. % gone\nMore. \\lstinline!50%! \\verb|open % gone\nend')).toEqual(['Use %d now. More. 50% open end']);
+  });
+
+  it('keeps lists, quotes and pictures inside of cells and notes', () => {
+    expect(para('\\begin{tabular}{ll} A & \\begin{itemize}\\item wet \\item blue\\end{itemize} \\\\ B & \\includegraphics{images/a} \\end{tabular}')).toEqual([
+      'A | wethardBreakblue', 'B | ', '[object Object]',
+    ]);
+    expect(shapes('X\\footnote{He writes: \\begin{quote}so\\end{quote} \\begin{itemize}\\item a \\item b\\end{itemize}}')).toEqual([
+      ['paragraph', 'X', ['footnote', { text: 'He writes: so a b' }]],
+    ]);
+  });
+
+  it('knows the sources of notes and names, with their places', () => {
+    const { cited, doc } = read('A\\footnote{See \\cite[45]{muller2020}.} \\citeauthor{lee2019} wrote \\citetitle{lee2019-2}.');
+    expect(cited).toEqual(['mul', 'lee', 'web']);
+    expect(shape(doc)).toEqual(['doc', ['paragraph', 'A', ['footnote', { text: 'See (Müller and Institute of Rivers and Roads, 2020, 45).' }], ' Lee wrote ', 'italic|Maps', '.']]);
+  });
+
+  it('reads the quotation marks of csquotes and of German', () => {
+    expect(para('\\enquote{A \\enquote{b}} \\textcquote[12]{lee2019}{Said}')[0]).toBe('“A ‘b’” “Said” citation,[object Object]');
+    expect(para('\\usepackage[ngerman]{babel}\\begin{document}\\enquote{Hallo} "`Stra"se"\' und "Uber\\end{document}')).toEqual(['„Hallo“ „Straße“ und Über']);
+    expect(shapes('\\begin{displaycquote}[7]{lee2019}Long.\\end{displaycquote}')).toEqual([
+      ['blockquote', ['paragraph', 'Long. ', ['citation', { refIds: ['lee'], locator: '7' }]]],
+    ]);
+  });
+
+  it('reads tables without what only draws them', () => {
+    const table = '{ll}\\toprule \\rowcolor{gray} A & \\cellcolor{red!20}B \\\\ \\cmidrule(lr){1-2} C & D \\tabularnewline \\bottomrule';
+    expect(para(`\\begin{tabular}${table}\\end{tabular}`)).toEqual(['A | B', 'C | D']);
+    expect(para(`\\begin{tabular*}{5cm}${table}\\end{tabular*}`)).toEqual(['A | B', 'C | D']);
+  });
+
+  it('gives every picture of a figure its caption', () => {
+    const part = (name: string) => `\\begin{subfigure}{4cm}\\includegraphics{images/${name}}\\caption{${name}}\\end{subfigure}`;
+    const image = (caption: string) => ['image', { alt: '', caption }];
+    expect(shapes(`\\begin{figure}${part('a')}${part('b')}\\caption{Both}\\end{figure}`)).toEqual([image('a'), image('b'), ['paragraph', 'Both']]);
+    expect(shapes('\\begin{figure}\\subfloat[One]{\\includegraphics{images/a}}\\end{figure}')).toEqual([image('One')]);
+    expect(shapes('\\begin{figure}\\caption{Above}\\includegraphics{images/a}\\includegraphics{images/b}\\end{figure}')).toEqual([image(''), image('Above')]);
+  });
+
+  it('keeps numbers with units as LaTeX and counts them', () => {
+    const { missing } = read('It was \\SI{20}{\\celsius} and \\qty{5}{\\metre}.');
+    expect(missing.formulas).toBe(2);
+    expect(para('It was \\SI{20}{\\celsius}.')).toEqual(['It was \\SI{20}{\\celsius}.']);
+  });
+
+  it('keeps every author', () => {
+    expect(read('\\author{Ann Lee}\\affil{Oslo}\\author[2]{Bo Kim}\\begin{document}x\\end{document}').byline).toBe('Ann Lee\nOslo\nBo Kim');
   });
 });
