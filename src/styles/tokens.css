@@ -28,6 +28,7 @@
   --green: light-dark(#28623f, #93cfa9);
   --green-wash: light-dark(#dceee2, #203c2b);
   --ochre-wash: light-dark(#f5e9c4, #463a17);
+  --violet-wash: light-dark(#e8dff4, #3a2d50);
 
   /* Section and folder colours. Names match TOPIC_COLORS in core/outline.ts. */
   --topic-slate: light-dark(#5a6863, #93a39e);

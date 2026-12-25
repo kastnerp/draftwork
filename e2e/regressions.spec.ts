@@ -129,6 +129,7 @@ test('a note and an essay name follow another tab, and typing a name saves it', 
 
   await page.goto('/#/notes');
   await page.getByRole('button', { name: 'New note' }).click();
+  await expect(page.getByRole('textbox', { name: 'Note title' })).toBeFocused();
   await page.keyboard.type('Old');
   const other = await context.newPage();
   await other.goto('/#/notes');

@@ -4,6 +4,7 @@ import { ExportPanel } from '../features/export/ExportPanel';
 import { InfoPanel } from '../features/goals/InfoPanel';
 import { NotesPanel } from '../features/notes/NotesPanel';
 import { OutlinePanel } from '../features/outline/OutlinePanel';
+import { ReadabilityPanel } from '../features/readability/ReadabilityPanel';
 import { ReferencesPanel } from '../features/references/ReferencesPanel';
 import { ReorderPanel } from '../features/reorder/ReorderPanel';
 import { RewritePanel } from '../features/rewrite/RewritePanel';
@@ -22,6 +23,7 @@ const LEFT: { tool: LeftTool; label: string; key: string; Panel?: ComponentType 
 
 const RIGHT: { tool: RightTool; label: string; icon: IconName; Panel: ComponentType }[] = [
   { tool: 'info', label: 'Info and goals', icon: 'target', Panel: InfoPanel },
+  { tool: 'readability', label: 'Readability', icon: 'glasses', Panel: ReadabilityPanel },
   { tool: 'notes', label: 'Notes', icon: 'note', Panel: NotesPanel },
   { tool: 'comments', label: 'Comments', icon: 'comment', Panel: CommentsPanel },
   { tool: 'references', label: 'References', icon: 'book', Panel: ReferencesPanel },

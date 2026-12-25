@@ -10,7 +10,7 @@ import type { CitationStyle, Essay } from '../db/types';
 import type { DocJSON } from '../editor/schema';
 
 export type LeftTool = 'outline' | 'produce' | 'rewrite' | 'reorder';
-export type RightTool = 'info' | 'notes' | 'comments' | 'references' | 'versions' | 'export' | 'settings';
+export type RightTool = 'info' | 'readability' | 'notes' | 'comments' | 'references' | 'versions' | 'export' | 'settings';
 
 export interface Workspace {
   /** Live record from the database. Its `doc` lags behind; the current text is `editor.state.doc`. */

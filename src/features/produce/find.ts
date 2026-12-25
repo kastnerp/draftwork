@@ -37,7 +37,7 @@ export function findMatches(doc: Node, query: string, matchCase: boolean): Range
 }
 
 /** Replaces matches in one step for undo. New text takes the formatting, variants and comments of the text it replaces. */
-function replaceRanges(state: EditorState, ranges: Range[], text: string): Transaction {
+export function replaceRanges(state: EditorState, ranges: Range[], text: string): Transaction {
   const tr = coreTr(state);
   for (const { from, to } of ranges.toReversed()) {
     if (text) tr.replaceWith(from, to, state.schema.text(text, state.doc.nodeAt(from)!.marks));

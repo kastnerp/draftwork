@@ -34,6 +34,7 @@ SPEC.md says what the app does. This file says how the parts fit, and what each 
 | `features/outline`, `features/reorder`, `features/rewrite` | left panel | `OutlinePanel()`, `ReorderPanel()`, `RewritePanel()` |
 | `features/produce` | beside the editor, in every tool | `ProduceTools()`, `produceExtensions` (plugins only, no nodes or marks) |
 | `features/goals` | right panel; under the text | `InfoPanel()`, `GoalIndicator()` |
+| `features/readability` | right panel; highlights in the text | `ReadabilityPanel()`, `ReadabilityHighlights` (a plugin, loaded by `produceExtensions`) |
 | `features/settings`, `features/versions`, `features/notes`, `features/export` | right panel | `SettingsPanel()`, `VersionsPanel()`, `NotesPanel()`, `ExportPanel()` |
 | `features/comments` | right panel; beside the editor | `CommentsPanel()`, `CommentHighlights()` |
 | `features/references` | right panel; `#/references`; inside the text | `ReferencesPanel()`, `ReferencesPage()`, `CitationLabel({ refIds, locator })`, `CitationView`, `FootnoteView` |
@@ -87,7 +88,7 @@ Positions are absolute document positions. A `Sentence` is a snapshot: functions
 
 `outline.ts`: `getSections(doc)` (first section has `topicId: null` when text precedes the first topic), `addTopic`, `renameTopic`, `setTopicColor`, `deleteTopic(state, id, withText)`, `moveSection(state, id, beforeTopicId | null)`, `sectionAt`, `textblocks(node)`, `plainText(node)` (list items with a dot between them), `TOPIC_COLORS`. Whether a section is collapsed is panel state, not document state.
 
-`stats.ts`: `docStats(doc)` (topics, citations and footnotes excluded), `countWords(text)`. `links.ts`: `normalizeLink(input)` for link fields, `isSafeUrl(url)`.
+`stats.ts`: `docStats(doc)` (topics, citations and footnotes excluded), `countWords(text)`. `readability.ts`: `readability(doc, target)` (grade and issues, cached per paragraph); its word lists are in `wording.ts`. `links.ts`: `normalizeLink(input)` for link fields, `isSafeUrl(url)`.
 
 ### What the integrity plugin guarantees after every edit
 
