@@ -20,8 +20,12 @@ export interface Manuscript {
 
 const PRIVATE_MARKS = new Set(['comment', 'review', 'rewrite']);
 
+/** Enter at the end of a caption leaves a space that nobody sees. */
+const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
+
 function strip(node: Node): Node {
   if (node.isInline) return node.mark(node.marks.filter((m) => !PRIVATE_MARKS.has(m.type.name)));
+  if (node.type.name === 'image') return node.type.create({ ...node.attrs, caption: oneLine(node.attrs.caption), alt: oneLine(node.attrs.alt) });
   const children: Fragment[] = [];
   node.forEach((child) => children.push(Fragment.from(strip(child))));
   return node.copy(joinFragments(children));

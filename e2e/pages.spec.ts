@@ -122,6 +122,18 @@ test('print is dark on white and fits the page, whatever the theme', async ({ pa
   expect(await page.locator('.print-page img').evaluate((img) => img.clientHeight / innerHeight)).toBeCloseTo(0.85);
 });
 
+test('a Markdown file brings its pictures in, and says when one has no place', async ({ page }) => {
+  await newEssay(page, 'Old.');
+  await tool(page, 'Export');
+  const src = `data:image/png;base64,${(await picture(page)).buffer.toString('base64')}`;
+  const text = `Before ![One](${src}) after[^1].\n\n![][image1]\n\n[^1]: A note ![with a map](${src}).\n\n[image1]: <${src}>\n`;
+  await choose(page, () => panel(page, 'Export').getByRole('button', { name: 'Choose files' }).click(), [{ name: 'doc.md', mimeType: 'text/markdown', buffer: Buffer.from(text) }]);
+  await expect(page.getByText('1 picture could not be read.')).toBeVisible();
+  await expect(editor(page).locator('figure img')).toHaveCount(2);
+  await expect(editor(page).getByRole('img', { name: 'One' })).toHaveJSProperty('naturalWidth', 300);
+  await expect(editor(page).locator('p').filter({ hasText: /\S/ })).toHaveText(['Before', /^after/]);
+});
+
 test('a LaTeX file comes in with its sources and pictures', async ({ page }) => {
   await newEssay(page, 'Old.');
   await tool(page, 'Export');

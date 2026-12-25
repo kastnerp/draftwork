@@ -1,6 +1,6 @@
 import type { Node } from '@tiptap/pm/model';
 import { describe, expect, it } from 'vitest';
-import { bold, br, cite, comment, h, li, note, p, quote, random, review, rewrite, stateOf, t, topic, ul } from '../../core/__tests__/helpers';
+import { bold, br, cite, comment, h, image, li, note, p, quote, random, review, rewrite, stateOf, t, topic, ul } from '../../core/__tests__/helpers';
 import type { Reference } from '../../db/types';
 import { parseDoc, schema } from '../../editor/schema';
 import { manuscript } from './manuscript';
@@ -26,6 +26,18 @@ function plain(node: Node): unknown {
 }
 const read = (text: string) => parseDoc(readMarkdown(text).doc);
 const shape = (text: string) => read(text).toString();
+/** Blocks one below the other, with the description and the caption of a picture. */
+function pictured(text: string) {
+  const { doc, pictures } = readMarkdown(text);
+  const lines: string[] = [];
+  parseDoc(doc).descendants((node) => {
+    if (node.type.name === 'image') lines.push(`${pictures.get(node.attrs.imageId)}|${node.attrs.alt}|${node.attrs.caption}`);
+    else if (node.isTextblock) lines.push(`${node.type.name}: ${node.textContent}`);
+    if (node.type.name === 'image') pictures.delete(node.attrs.imageId);
+  });
+  return { lines, unread: pictures.size };
+}
+const [A, B] = ['data:image/png;base64,AAAA', 'data:image/jpeg;base64,BBB='];
 
 describe('writeMarkdown', () => {
   it('leaves out topics, comments, review marks, variants and blank paragraphs', () => {
@@ -133,6 +145,44 @@ describe('readMarkdown', () => {
     expect(doc.toString()).toBe('doc(paragraph("One", footnote, " two."), paragraph("[^b]: Lost?"))');
     expect(doc.firstChild!.child(1).attrs.text).toBe('The first goes on.');
   });
+
+  it('puts a picture where one can stand, with the text around it in order', () => {
+    expect(pictured(`See ![a *map*](${A}), **bold ![](${B} "T") end**\n\n![One](${A})\n![Two](<${B}>)`).lines).toEqual([
+      'paragraph: See', `${A}|a map|`, 'paragraph: , bold', `${B}||`, 'paragraph: end', `${A}|One|`, `${B}|Two|`,
+    ]);
+    expect(pictured(`# Title ![a](${A})\n\n- ![b](${A})\n- [ ] x ![c](${A})\n\n> ![d](${A}) y\n\n[![e](${A})](https://a.b) <img src="${B}" alt="f">`).lines).toEqual([
+      `${A}|a|`, 'paragraph: ', `${A}|b|`, 'paragraph: [ ] x', `${A}|c|`, `${A}|d|`, 'paragraph: y', `${A}|e|`, `${B}|f|`,
+    ]);
+  });
+
+  it('takes a caption only from a line of its own in italics', () => {
+    expect(pictured(`![a](${A})\\\n*A \\*map\\**\n\n![b](${B}) Text with **bold**.`).lines).toEqual([`${A}|a|A *map*`, `${B}|b|`, 'paragraph: Text with bold.']);
+  });
+
+  it('finds pictures by name', () => {
+    expect(pictured(`One ![][image1] two[^1].\n\n![Image2]\n\n![x][none]\n\n[^1]: Note ![in it][image1].\n\n[image1]: <${A}>\n[image2]: ${B} "T"`)).toEqual({
+      lines: ['paragraph: One', `${A}||`, 'paragraph: two.', `${B}|Image2|`, 'paragraph: ![x][none]'],
+      unread: 0,
+    });
+  });
+
+  it('leaves addresses in code as text, and counts pictures that have no place', () => {
+    const code = `\`![x](${A})\` and\n\n\`\`\`\n[y]: ${B}\n\`\`\``;
+    expect(pictured(code)).toEqual({ lines: [`paragraph: ![x](${A}) and`, `paragraph: [y]: ${B}`], unread: 0 });
+    const doc = read(`Text[^1] and [a link](${A}).\n\n[^1]: See ![a map](${B}).\n\n[unused]: ${A}`);
+    expect([doc.textContent, doc.firstChild!.child(1).attrs.text]).toEqual(['Text and a link.', 'See a map.']);
+    expect(pictured(`Text[^1] and [a link](${A}).\n\n[^1]: See ![a map](${B}).\n\n[unused]: ${A}`).unread).toBe(3);
+  });
+});
+
+it('gives back captions and descriptions, without a last line break that nobody sees', () => {
+  const words = ['A river ', ' ', '*a* _b_ **', '[c](d) ![e][f] ]', '\\', 'g \\', '"h" <u>i</u> <j', 'k\n l', '&amp; `m` ~n~', '1. o', '# p #', '- ', '[^1]', '![', 'q.', '(r)', '!', 'data:image/png;base64,AAAA'];
+  const pairs = words.flatMap((caption) => words.map((alt) => [caption, alt]));
+  const pictures = pairs.map(([caption, alt], i) => nodes.image.create({ id: `i${i}`, imageId: 'x', caption, alt }));
+  const written = manuscript({ name: 'T', citationStyle: 'apa' }, stateOf(...pictures, quote('q', image('a', 'In *a* quote ', 'x'))).doc, [], [{ id: 'x', src: A, width: 1, height: 1 }]);
+  const tidy = (text: string) => text.replace('\n', '').trim();
+  expect(written.blocks[0].attrs).toMatchObject({ caption: 'A river', alt: 'A river' });
+  expect(pictured(writeMarkdown(written))).toEqual({ lines: [...pairs.map(([caption, alt]) => `${A}|${tidy(alt)}|${tidy(caption)}`), `${A}||In *a* quote`], unread: 0 });
 });
 
 it('gives back what it wrote', () => {
