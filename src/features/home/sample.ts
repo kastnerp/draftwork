@@ -1,10 +1,10 @@
 import { newId } from '../../core/id';
-import type { TopicColor } from '../../core/outline';
+import type { TopicInfo } from '../../core/outline';
 import { docStats } from '../../core/stats';
 import { createEssay, updateEssay } from '../../db/repo';
 import { parseDoc, type DocJSON } from '../../editor/schema';
 
-const topic = (color: TopicColor, text: string): DocJSON => ({ type: 'outlineTopic', attrs: { color }, content: [{ type: 'text', text }] });
+const topic = (text: string, info: Partial<TopicInfo>): DocJSON => ({ type: 'outlineTopic', attrs: info, content: [{ type: 'text', text }] });
 const p = (...content: (string | DocJSON)[]): DocJSON => ({
   type: 'paragraph',
   content: content.map((c) => (typeof c === 'string' ? { type: 'text', text: c } : c)),
@@ -24,19 +24,19 @@ const rewritten = (...versions: string[]): DocJSON => ({
 const sampleDoc = (): DocJSON => ({
   type: 'doc',
   content: [
-    topic('blue', 'Outline: decide what goes where'),
+    topic('Outline', { color: 'blue', stage: 'done', summary: 'Decide what goes where before writing any of it.' }),
     p(
       'This short essay is about writing in four passes. It is yours to change: each section is a place to try one of the tools on the left.',
     ),
     p(
       'An outline is a list of promises. Each topic names one idea the reader should leave with, and the paragraphs under it keep that promise. Drag a topic in the Outline panel and its paragraphs come along. Topics are only for you, so they are not counted as words and never appear in an exported file.',
     ),
-    topic('green', 'Produce: get it down'),
+    topic('Produce', { color: 'green', stage: 'done', summary: 'A first draft only has to exist.' }),
     p(
       'A first draft has one job, which is to exist. Open Produce and the panels step aside. Leave every clumsy sentence where it lands, because three things can wait for a later pass:',
     ),
     list('a better word', 'a missing source', 'a good opening line'),
-    topic('ochre', 'Rewrite: one sentence at a time'),
+    topic('Rewrite', { color: 'ochre', stage: 'draft', summary: 'Try several versions of one sentence.', keywords: ['example'] }),
     p(
       'Weak sentences hide well on a full page. ',
       rewritten(
@@ -48,7 +48,7 @@ const sampleDoc = (): DocJSON => ({
       review('This sentence is marked for review because it does not say much yet.'),
       ' The versions you pass over stay there until you accept one.',
     ),
-    topic('violet', 'Reorder: put it in order'),
+    topic('Reorder', { color: 'violet', stage: 'todo', summary: 'Put the steps in the right order.', keywords: ['example'] }),
     p('The steps in the next paragraph are out of order on purpose. Open Reorder and drag them until they make sense.'),
     p(
       'Last, read it aloud once and stop. First, say in one line what the essay is about. After that, cut whatever repeats it. Second, move the strongest reason to the top.',

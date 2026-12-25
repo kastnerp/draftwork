@@ -3,7 +3,7 @@ import { navigate } from '../../app/router';
 import { choose, confirm, FileInput, Menu, toast } from '../../ui';
 import { plural } from '../../ui/format';
 import { download } from '../export/files';
-import { ESSAY_FILES, importEssay } from '../export/importEssay';
+import { ESSAY_FILES, importEssays } from '../export/importEssay';
 import { createBackup, importBackup, readBackup } from './backup';
 import { createSampleEssay } from './sample';
 
@@ -14,11 +14,11 @@ const listed = (labels: string[]) => labels.slice(0, 5).join(', ') + (labels.len
 async function exportFile(): Promise<void> {
   const now = new Date();
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-  download(`draftwork-backup-${day}.json`, new Blob([await createBackup()], { type: 'application/json' }));
+  download(`draftwork-backup-${day}.json`, await createBackup());
 }
 
 async function importFile(file: File): Promise<void> {
-  const { records, damaged } = readBackup(await file.text());
+  const { records, damaged } = await readBackup(file);
   if (damaged.length) {
     const goOn = await confirm({
       title: 'Part of this backup cannot be read',
@@ -52,18 +52,18 @@ export function LibraryMenu({ folderId }: { folderId: string | null }) {
         label="Library menu"
         icon="menu"
         items={[
-          { label: 'Import Markdown or text', icon: 'upload', onSelect: () => essay.current!.click() },
+          { label: 'Import Markdown, LaTeX or text', icon: 'upload', onSelect: () => essay.current!.click() },
           { label: 'Add the sample essay', icon: 'plus', onSelect: openSample },
           'separator',
           { label: 'Export a full backup', icon: 'download', onSelect: exportFile },
           { label: 'Import a backup', icon: 'upload', onSelect: () => backup.current!.click() },
         ]}
       />
-      <FileInput ref={essay} accept={ESSAY_FILES} onFile={(file) => void importEssay(file, folderId)} />
+      <FileInput ref={essay} accept={ESSAY_FILES} multiple onFiles={(files) => void importEssays(files, folderId)} />
       <FileInput
         ref={backup}
         accept=".json,application/json"
-        onFile={(file) => importFile(file).catch((error) => toast(`The backup was not imported. ${error.message}`, { tone: 'error' }))}
+        onFiles={([file]) => importFile(file).catch((error) => toast(`The backup was not imported. ${error.message}`, { tone: 'error' }))}
       />
     </>
   );

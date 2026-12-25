@@ -190,7 +190,7 @@ test('the slash menu changes the block type', async ({ page }) => {
   await editor(page).click();
   await page.keyboard.type('/');
   const list = page.getByRole('listbox', { name: 'Block type' });
-  await expect(list.getByRole('option')).toHaveCount(9);
+  await expect(list.getByRole('option')).toHaveCount(10);
   await page.keyboard.type('h1');
   await expect(list.getByRole('option')).toHaveText(['Heading 1']);
   await page.keyboard.press('Enter');
@@ -221,6 +221,8 @@ test('the text toolbar formats, links and refuses a bad address', async ({ page 
   const bar = page.getByRole('group', { name: 'Format text' });
   await bar.getByRole('button', { name: 'Bold' }).click();
   await expect(editor(page).locator('strong')).toHaveText('Some words');
+  // It comes back one frame after the click.
+  await expect(editor(page)).toBeFocused();
   await page.keyboard.press('ControlOrMeta+k');
   const field = bar.getByRole('textbox', { name: 'Link address' });
   await expect(field).toBeFocused();

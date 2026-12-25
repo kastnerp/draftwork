@@ -90,7 +90,7 @@ function write(pieces: Piece[]): string {
 const runPieces = (runs: Run[], marks: Piece['marks'] = {}): Piece[] =>
   runs.map(({ text, italic }) => ({ text: escape(text), marks: italic ? { ...marks, italic: '' } : marks }));
 
-export function writeMarkdown({ title, blocks, cite, bibliography }: Manuscript): string {
+export function writeMarkdown({ title, blocks, cite, bibliography, pictures }: Manuscript): string {
   const footnotes: string[] = [];
 
   function inline(block: Node, lineBreak: string): string {
@@ -129,6 +129,12 @@ export function writeMarkdown({ title, blocks, cite, bibliography }: Manuscript)
       case 'heading':
         // Without the backslash, a "#" at the end closes the heading and is left out.
         return `${'#'.repeat(node.attrs.level)} ${inline(node, ' ').replace(/(\s)(#+)$/, '$1\\$2')}`;
+      case 'image': {
+        // The picture itself is in the file, which keeps it one file. The caption is the line below.
+        const { imageId, caption, alt } = node.attrs;
+        const image = pictures.get(imageId);
+        return [image && `![${escape(alt)}](${image.src})`, caption && `*${escape(caption)}*`].filter(Boolean).join('\\\n');
+      }
       case 'paragraph':
         return inline(node, '\\\n');
       case 'blockquote':

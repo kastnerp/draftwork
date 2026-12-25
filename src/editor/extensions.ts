@@ -6,7 +6,7 @@ import { isSafeUrl } from '../core/links';
 import { FocusRanges } from './focus';
 import { Integrity } from './integrity';
 import { CommentMark, ReviewMark, RewriteMark } from './marks';
-import { Citation, DraftDocument, Footnote, OutlineTopic } from './nodes';
+import { Citation, DraftDocument, Footnote, Image, OutlineTopic } from './nodes';
 
 /**
  * The one document schema, shared by essays, notes and saved passages, so text moves between them
@@ -33,6 +33,7 @@ export function draftExtensions(placeholder = '', inline = false): Extensions {
     TaskList,
     TaskItem.configure({ nested: true }),
     OutlineTopic,
+    Image,
     Citation,
     Footnote,
     CommentMark,

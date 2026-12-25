@@ -8,10 +8,13 @@ const STEP = 720;
 const HANG = 360;
 /** Word knows nine list levels. */
 const DEEPEST = 8;
+/** The text area of an A4 page in pixels, 96 to the inch. The height leaves room for a caption. */
+const PAGE = { width: 600, height: 800 };
 
 /** A Word file with real footnotes, headings and lists. The library is large, so it loads on first use. */
-export async function writeDocx({ title, blocks, cite, bibliography }: Manuscript): Promise<Blob> {
-  const { AlignmentType, Document, ExternalHyperlink, FootnoteReferenceRun, HeadingLevel, LevelFormat, Packer, Paragraph, TextRun } = await import('docx');
+export async function writeDocx({ title, blocks, cite, bibliography, format, pictures }: Manuscript): Promise<Blob> {
+  const { AlignmentType, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, Header, HeadingLevel, ImageRun, LevelFormat, Packer, PageNumber, Paragraph, TextRun, VerticalAlignSection } =
+    await import('docx');
 
   const footnotes: Record<string, { children: InstanceType<typeof Paragraph>[] }> = {};
   const numbering: { reference: string; levels: ILevelsOptions[] }[] = [];
@@ -54,12 +57,31 @@ export async function writeDocx({ title, blocks, cite, bibliography }: Manuscrip
     return reference;
   }
 
+  function picture({ attrs }: Node, left: number): InstanceType<typeof Paragraph>[] {
+    const image = pictures.get(attrs.imageId);
+    const out: InstanceType<typeof Paragraph>[] = [];
+    const place = { alignment: AlignmentType.CENTER, indent: left ? { left } : undefined };
+    if (image) {
+      const scale = Math.min(1, (PAGE.width - left / 15) / image.width, PAGE.height / image.height);
+      const run = new ImageRun({
+        type: image.src.startsWith('data:image/png') ? 'png' : 'jpg',
+        data: image.src,
+        transformation: { width: Math.round(image.width * scale), height: Math.round(image.height * scale) },
+        altText: { name: attrs.caption || 'Picture', description: attrs.alt || attrs.caption },
+      });
+      out.push(new Paragraph({ ...place, keepNext: !!attrs.caption, spacing: { line: 240 }, children: [run] }));
+    }
+    if (attrs.caption) out.push(new Paragraph({ ...place, style: 'Caption', children: [new TextRun(attrs.caption)] }));
+    return out;
+  }
+
   /** `left` is the indent that lists and quotes around the block have added up to. */
   function block(node: Node, left: number, depth: number, first: IParagraphOptions = {}): InstanceType<typeof Paragraph>[] {
     const children: Node[] = [];
     node.forEach((child) => children.push(child));
     const name = node.type.name;
 
+    if (name === 'image') return picture(node, left);
     if (node.isTextblock) {
       const heading = name === 'heading' ? { heading: headings[node.attrs.level - 1] } : {};
       return [new Paragraph({ indent: left ? { left } : undefined, ...heading, ...first, children: inline(node) })];
@@ -90,10 +112,8 @@ export async function writeDocx({ title, blocks, cite, bibliography }: Manuscrip
     return out;
   }
 
-  const children = [
-    new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(title)] }),
-    ...blocks.flatMap((node) => block(node, 0, 0)),
-  ];
+  const titleLine = new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(title)] });
+  const children = [...(format.titlePage ? [] : [titleLine]), ...blocks.flatMap((node) => block(node, 0, 0))];
   if (bibliography.entries.length) {
     children.push(
       new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: [new TextRun(bibliography.heading)] }),
@@ -101,11 +121,23 @@ export async function writeDocx({ title, blocks, cite, bibliography }: Manuscrip
     );
   }
 
-  const font = 'Times New Roman';
+  const { font } = format;
+  /** Word counts in half points. The sizes keep their proportions to the text. */
+  const scaled = (at12: number) => Math.round((at12 * format.size) / 12);
   const heading = (size: number, italics = false) => ({
     run: { font, size, bold: true, italics, color: '000000' },
     paragraph: { spacing: { before: 280, after: 120 }, keepNext: true },
   });
+  const pageNumber = (alignment: 'center' | 'right') => ({ children: [new Paragraph({ alignment, spacing: { line: 240, after: 0 }, children: [new TextRun({ children: [PageNumber.CURRENT] })] })] });
+  const numbered = {
+    ...(format.pageNumbers === 'bottom' && { footers: { default: new Footer(pageNumber('center')) } }),
+    ...(format.pageNumbers === 'top' && { headers: { default: new Header(pageNumber('right')) } }),
+  };
+  /** Counted as page 1, without showing its number. */
+  const titlePage = {
+    properties: { verticalAlign: VerticalAlignSection.CENTER },
+    children: [titleLine, ...format.byline.split('\n').map((line) => new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun(line)] }))],
+  };
   return Packer.toBlob(
     new Document({
       title,
@@ -114,15 +146,18 @@ export async function writeDocx({ title, blocks, cite, bibliography }: Manuscrip
       numbering: { config: numbering },
       styles: {
         default: {
-          document: { run: { font, size: 24 }, paragraph: { spacing: { line: 360, after: 160 } } },
-          title: { run: { font, size: 36, bold: true }, paragraph: { alignment: AlignmentType.CENTER, spacing: { after: 320 } } },
-          heading1: heading(30),
-          heading2: heading(26),
-          heading3: heading(24, true),
-          footnoteText: { run: { font, size: 20 }, paragraph: { spacing: { line: 240, after: 60 } } },
+          document: { run: { font, size: scaled(24) }, paragraph: { spacing: { line: 240 * format.spacing, after: 160 } } },
+          title: { run: { font, size: scaled(36), bold: true }, paragraph: { alignment: AlignmentType.CENTER, spacing: { after: 320 } } },
+          heading1: heading(scaled(30)),
+          heading2: heading(scaled(26)),
+          heading3: heading(scaled(24), true),
+          footnoteText: { run: { font, size: scaled(20) }, paragraph: { spacing: { line: 240, after: 60 } } },
         },
+        paragraphStyles: [
+          { id: 'Caption', name: 'caption', basedOn: 'Normal', next: 'Normal', run: { size: scaled(20) }, paragraph: { spacing: { line: 240, after: 240 } } },
+        ],
       },
-      sections: [{ children }],
+      sections: format.titlePage ? [titlePage, { ...numbered, children }] : [{ ...numbered, children }],
     }),
   );
 }

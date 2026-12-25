@@ -43,7 +43,8 @@ test('deleting at the edge of a topic keeps the text below it whole', async ({ p
     await expect(editor(page).locator('p [data-comment]')).toHaveCount(1);
     await expect(editor(page).getByRole('note')).toHaveCount(1);
   };
-  for (const key of ['Delete', 'Alt+Delete']) {
+  const mac = process.platform === 'darwin';
+  for (const key of ['Delete', 'Alt+Delete', 'Shift+Delete', ...(mac ? ['Control+k'] : [])]) {
     await page.keyboard.press('End');
     await page.keyboard.press(key);
     await whole();
@@ -61,6 +62,43 @@ test('deleting at the edge of a topic keeps the text below it whole', async ({ p
   await page.keyboard.type('x');
   await expect(editor(page).locator('[data-rewrite]')).toHaveText('One.');
   await expect(editor(page).getByRole('note')).toHaveCount(1);
+});
+
+test('no deleting key takes a topic with details along, and Enter does not copy them', async ({ page }) => {
+  const card = (id: string, title: string) => ({ ...block('outlineTopic', id, text(title)), attrs: { id, summary: `About ${title}`, stage: 'todo', keywords: [title] } });
+  await openWith(page, card('a', 'Ab'), card('b', 'C'), block('paragraph', 'p', text('Text.')));
+  const cards = editor(page).locator('[data-topic][data-summary][data-stage][data-keywords]');
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  await press('End', 'Delete', 'Shift+Delete', 'ArrowRight', 'Backspace', 'Alt+Backspace');
+  await expect(cards).toHaveText(['Ab', 'C']);
+  // Without a title they look like empty lines.
+  await press('Delete', 'Delete', 'Backspace', 'ArrowRight', 'Backspace');
+  await expect(cards).toHaveText(['Ab', '']);
+  await press('ControlOrMeta+ArrowUp', 'Delete', 'Delete', 'Delete', 'Backspace');
+  await expect(cards).toHaveText(['', '']);
+  await expect(editor(page).locator('p')).toHaveText('Text.');
+
+  await page.keyboard.type('Ab');
+  await press('ArrowLeft', 'Enter');
+  await expect(editor(page).locator('[data-topic]')).toHaveText(['A', 'b', '']);
+  await expect(cards).toHaveText(['A', '']);
+  await expect(cards.first()).toHaveAttribute('data-summary', 'About Ab');
+  // Cards are still deleted together with what is selected.
+  await press('ControlOrMeta+a', 'Backspace');
+  await expect(editor(page).locator('[data-topic]')).toHaveCount(0);
+});
+
+test('Shift+Delete at the end of a list item does what Delete does', async ({ page }) => {
+  const item = (id: string, words: string) => ({ ...block('listItem', `${id}i`), content: [block('paragraph', id, text(words))] });
+  await openWith(page, { ...block('bulletList', 'u'), content: [item('a', 'Item'), item('b', 'More')] });
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+Delete');
+  await expect(editor(page).locator('li')).toHaveText(['ItemMore']);
+  await expect(editor(page).locator('li p')).toHaveCount(1);
+  await page.keyboard.press('Shift+Delete');
+  await expect(editor(page).locator('li')).toHaveText(['Itemore']);
 });
 
 test('typing in a variant takes a few undo steps, not one for each letter', async ({ page }) => {
@@ -114,6 +152,57 @@ test('a note that could not be saved is kept, shown as not saved, and saved late
   await expect(page.getByText('Not saved.')).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('button', { name: /Idea/ })).toContainText('Precious words.');
+});
+
+test('a full storage is named, and removing unused pictures makes room for the text', async ({ page }) => {
+  await newEssay(page);
+  await storedDoc(page, { type: 'doc', content: [block('paragraph', 'p', text('Text.')), { type: 'image', attrs: { id: 'g', imageId: 'picture' } }] });
+  await page.reload();
+  await expect(editor(page)).toBeFocused();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const proto = IDBObjectStore.prototype as IDBObjectStore & { real?: IDBObjectStore['put'] };
+        const { delete: remove } = proto;
+        // Only a picture that goes makes room.
+        proto.delete = function (key) {
+          if (this.name === 'images') proto.put = proto.real!;
+          return remove.call(this, key);
+        };
+        indexedDB.open('draftwork').onsuccess = (e) => {
+          const images = (e.target as IDBOpenDBRequest).result.transaction('images', 'readwrite').objectStore('images');
+          images.put({ id: 'picture', src: 'data:image/png;base64,aGk=', width: 1, height: 1 }).onsuccess = () => resolve();
+        };
+      }),
+  );
+  await breakStore(page, true);
+  await page.keyboard.type('More. ');
+  const state = page.getByRole('status').filter({ hasText: 'Not saved: storage is full' });
+  const makeRoom = page.getByRole('button', { name: 'Remove unused pictures and try again' });
+  await expect(state).toBeVisible();
+  await makeRoom.click();
+  await expect(page.getByText('There are no unused pictures.')).toBeVisible();
+  await expect(state).toBeVisible();
+
+  await editor(page).locator('figure').click();
+  await page.getByRole('button', { name: 'Remove picture' }).click();
+  await makeRoom.click();
+  await saved(page);
+  expect(JSON.stringify(await storedDoc(page))).toContain('More. Text.');
+});
+
+test('a failed save is shown in full screen too', async ({ page }) => {
+  await newEssay(page, 'Safe.');
+  await saved(page);
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  await breakStore(page, true);
+  await page.keyboard.type(' At risk.');
+  await expect(page.getByRole('status').filter({ hasText: 'Not saved' })).toBeVisible();
+  await breakStore(page, false);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 });
 
 test('a note and an essay name follow another tab, and typing a name saves it', async ({ page, context }) => {
@@ -218,6 +307,8 @@ test('saving a sentence for later by keyboard leaves undo working in every tool'
 test('holding or repeating the shortcut saves a sentence once', async ({ page }) => {
   await newEssay(page, 'One a. Two b. Three c.');
   await page.keyboard.press('Home');
+  // The editor hears of the new cursor a moment after the key.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.keyboard.down('Alt');
   await page.keyboard.down('Shift');
   for (let i = 0; i < 4; i++) await page.keyboard.down('L');
@@ -303,7 +394,8 @@ test('the keyboard is never left without a place', async ({ page }) => {
   await expect(notes.getByRole('button', { name: 'New note' })).toBeFocused();
   for (const title of ['First', 'Second']) {
     await notes.getByRole('button', { name: 'New note' }).click();
-    await expect(notes.getByRole('textbox', { name: 'Note title' })).toHaveValue('');
+    // Only once the new note is open. Until then, this could still be the one before.
+    await expect(notes.getByRole('textbox', { name: 'Note text' })).toBeFocused();
     await notes.getByRole('textbox', { name: 'Note title' }).fill(title);
   }
   await notes.getByRole('button', { name: 'Close note' }).press('Enter');

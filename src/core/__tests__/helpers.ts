@@ -26,6 +26,7 @@ export const h = (id: string, text: string) => nodes.heading.create({ id, level:
 export const topic = (id: string, title = '') => nodes.outlineTopic.create({ id }, title ? t(title) : null);
 export const li = (id: string, ...content: Node[]) => nodes.listItem.create({ id }, content);
 export const ul = (id: string, ...items: Node[]) => nodes.bulletList.create({ id }, items);
+export const image = (id: string, caption = '', imageId = `file-${id}`) => nodes.image.create({ id, imageId, caption });
 export const quote = (id: string, ...content: Node[]) => nodes.blockquote.create({ id }, content);
 
 export function stateOf(...content: Node[]): EditorState {

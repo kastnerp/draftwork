@@ -1,10 +1,12 @@
 import { EditorContent, useEditor } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { TextSelection } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { setLeaveGuard, href } from '../app/router';
-import { CORE_OP, findBlock, type Op } from '../core/blocks';
+import { CORE_OP, findBlock, insideBlock, topBlock, type Op } from '../core/blocks';
 import { replaceDifference } from '../core/diff';
 import { addTopic } from '../core/outline';
 import { sentenceAt } from '../core/sentences';
@@ -15,7 +17,10 @@ import { draftExtensions } from '../editor/extensions';
 import { flashRange, setSpotlight } from '../editor/focus';
 import { parseDoc, type DocJSON } from '../editor/schema';
 import { CommentHighlights } from '../features/comments/CommentHighlights';
+import { useFullScreen } from '../features/fullscreen/useFullScreen';
 import { GoalIndicator } from '../features/goals/GoalIndicator';
+import { picturesInserted } from '../features/images/files';
+import { Corkboard } from '../features/outline/Corkboard';
 import { produceExtensions } from '../features/produce/extensions';
 import { ProduceTools } from '../features/produce/ProduceTools';
 import { Button, confirm, isDialogOpen, toast } from '../ui';
@@ -91,23 +96,34 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
   const [right, setRight] = useState<{ tool: RightTool | null; itemId: string | null }>({ tool: null, itemId: null });
   const [saveState, setSaveState] = useState<SaveState>({ status: 'saved' });
   const autosave = useRef<Autosave>(null);
+  const [isFull, setFull] = useState(false);
+  const scrollToCursor = useRef<(view: EditorView) => boolean>(null);
 
   const extensions = useMemo(() => [...draftExtensions('Start writing'), ...produceExtensions], []);
   const editor = useEditor({
     extensions,
     content: doc,
     shouldRerenderOnTransaction: false,
-    editorProps: { attributes: { 'aria-label': 'Essay text', 'aria-multiline': 'true', role: 'textbox', class: 'document' } },
+    editorProps: {
+      attributes: { 'aria-label': 'Essay text', 'aria-multiline': 'true', role: 'textbox', class: 'document' },
+      handleScrollToSelection: (view) => scrollToCursor.current?.(view) ?? false,
+    },
     onUpdate: ({ editor }) => autosave.current?.changed(editor.state.doc),
   });
 
   const actions = useMemo(() => {
     const { view } = editor;
     const scrollTo = (pos: number) => {
-      const { node } = view.domAtPos(pos);
-      const el = node instanceof Element ? node : node.parentElement;
+      const { node, offset } = view.domAtPos(pos);
+      // A picture has no text inside, so its position is one of the page itself.
+      const el = node === view.dom ? node.childNodes[offset] : node;
+      const target = el instanceof Element ? el : el?.parentElement;
       const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      el?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+      target?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    };
+    /** The corkboard hides the text. */
+    const showText = () => {
+      if (!view.dom.offsetParent) flushSync(() => setLeft('outline'));
     };
     const setDoc = (json: DocJSON, undoable: boolean) => {
       const next = editor.schema.nodeFromJSON(parseDoc(json).toJSON());
@@ -117,8 +133,14 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
     /** The panel field that is being typed in, and the undo step it belongs to. */
     let typing = { field: '', step: 0, at: 0 };
     return {
-      setLeft,
-      openRight: (tool: RightTool | null, itemId?: string) => setRight({ tool, itemId: itemId ?? null }),
+      setLeft(tool: LeftTool) {
+        setFull(false);
+        setLeft(tool);
+      },
+      openRight(tool: RightTool | null, itemId?: string) {
+        if (tool) setFull(false);
+        setRight({ tool, itemId: itemId ?? null });
+      },
       apply(op: Op, field = '') {
         const tr = op(editor.state);
         if (!tr) return false;
@@ -131,15 +153,17 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
         return true;
       },
       activate(sentence: { from: number }) {
+        showText();
         const { tr } = editor.state;
         view.dispatch(tr.setSelection(TextSelection.create(tr.doc, sentence.from)));
         scrollTo(sentence.from);
       },
       scrollToBlock(id: string) {
         const block = findBlock(editor.state.doc, id);
-        if (block) scrollTo(block.pos + 1);
+        if (block) scrollTo(insideBlock(block).from);
       },
       reveal(range: { from: number; to: number }) {
+        showText();
         scrollTo(range.from);
         flashRange(view, range);
       },
@@ -148,6 +172,7 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
         void (await createVersion(initial.id, editor.getJSON(), reason, name ?? null)),
       replaceDoc: (json: DocJSON) => setDoc(json, true),
       flush: () => autosave.current!.flush(),
+      showText,
       /** For text that came from another tab: not something to undo here. */
       follow(json: DocJSON) {
         if (!editor.isDestroyed) setDoc(json, false);
@@ -177,16 +202,20 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
       void saver.flush();
     }
 
-    setLeaveGuard(
-      async () =>
+    setLeaveGuard(async () => {
+      await picturesInserted();
+      return (
         (await saver.flush()) ||
         confirm({
           title: 'Leave without saving?',
-          body: 'The last changes could not be saved. They are lost if you leave now.',
+          body: saver.hasDraft
+            ? 'The last changes could not be saved. This browser keeps a copy and tries again when you open the essay.'
+            : 'The last changes could not be saved. They are lost if you leave now.',
           confirmLabel: 'Leave',
-          danger: true,
-        }),
-    );
+          danger: !saver.hasDraft,
+        })
+      );
+    });
     const onHide = () => document.visibilityState === 'hidden' && saver.flushOnHide();
     const onPageHide = () => saver.flushOnHide();
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -203,7 +232,7 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('beforeunload', onBeforeUnload);
       setLeaveGuard(null);
-      void saver.flush();
+      saver.leave();
     };
   }, [actions, editor, initial, recovered]);
 
@@ -218,19 +247,29 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
   useEffect(() => {
     if (!blockId) return;
     const block = findBlock(editor.state.doc, blockId);
-    if (block) actions.reveal({ from: block.pos + 1, to: block.pos + block.node.nodeSize - 1 });
+    if (block) actions.reveal(insideBlock(block));
     else toast('That passage is no longer in the essay.');
   }, [actions, blockId, editor]);
 
-  const workspace: Workspace = { ...actions, essay, editor, left, right: right.tool, rightItemId: right.itemId, saveState };
+  const getView = useCallback(() => editor.view, [editor]);
+  const leaveFull = useCallback(() => setFull(false), []);
+  const { centred, setCentred, scrollToCursor: scroll } = useFullScreen(getView, isFull, leaveFull);
+  useEffect(() => void (scrollToCursor.current = scroll));
+  function goFull(on: boolean) {
+    if (on) actions.showText();
+    setFull(on);
+  }
+
+  const full = { on: isFull, set: goFull, centred, setCentred };
+  const workspace: Workspace = { ...actions, essay, editor, left, right: right.tool, rightItemId: right.itemId, saveState, full };
   useWorkspaceShortcuts(workspace);
 
   return (
     <WorkspaceContext value={workspace}>
-      <div className="workspace" data-tool={left} data-plain-topics={essay.settings.outlineColors ? undefined : ''}>
+      <div className="workspace" data-tool={left} data-full={isFull ? (centred ? 'centred' : 'plain') : undefined} data-plain-topics={essay.settings.outlineColors ? undefined : ''}>
         <TopBar />
         <LeftRail />
-        <ToolPanel />
+        {left === 'board' ? <Corkboard /> : <ToolPanel />}
         <main className="sheet">
           {essay.trashedAt !== null && (
             <div className="sheet-notice" role="alert">
@@ -269,15 +308,20 @@ function useWorkspaceShortcuts(ws: Workspace): void {
       // `code`, because Alt changes `key` to a special character on a Mac.
       const { code } = event;
       if (event.ctrlKey && !event.shiftKey && TOOL_KEYS[code]) return run(() => ws.setLeft(TOOL_KEYS[code]));
-      if (event.ctrlKey && !event.shiftKey && code === 'KeyE') return run(() => ws.editor.view.focus());
+      if (event.ctrlKey && !event.shiftKey && code === 'KeyF') return run(() => !event.repeat && ws.full.set(!ws.full.on));
+      if (event.ctrlKey && !event.shiftKey && code === 'KeyE') return run(() => {
+        ws.showText();
+        ws.editor.view.focus();
+      });
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && code === 'KeyO') {
         return run(() => {
-          const { $head } = ws.editor.state.selection;
-          ws.apply((s) => addTopic(s, { afterBlockId: $head.parent.attrs.id }));
+          ws.showText();
+          ws.apply((s) => addTopic(s, { afterBlockId: topBlock(s.selection)?.attrs.id }));
           ws.editor.commands.focus();
         });
       }
-      if (event.shiftKey && !event.ctrlKey && !event.metaKey && ['KeyL', 'KeyN', 'KeyM'].includes(code)) {
+      // The corkboard hides the sentence that these are about.
+      if (ws.left !== 'board' && event.shiftKey && !event.ctrlKey && !event.metaKey && ['KeyL', 'KeyN', 'KeyM'].includes(code)) {
         const { doc, selection } = ws.editor.state;
         const sentence = sentenceAt(doc, selection.head);
         if (!sentence) return;

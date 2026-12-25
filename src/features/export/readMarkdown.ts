@@ -6,9 +6,11 @@ export interface ImportedText {
   /** From a leading level-one heading, or null. */
   title: string | null;
   doc: DocJSON;
+  /** Data URLs or files, by the id the text gives them. One that found no place in the text is here too. */
+  pictures: Map<string, string | File>;
 }
 
-type Mark = NonNullable<DocJSON['marks']>[number];
+export type Mark = NonNullable<DocJSON['marks']>[number];
 
 /* Blocks. HTML, tables and code have no place in the document model: their text is kept as it stands. */
 
@@ -17,34 +19,83 @@ const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
 const QUOTE = /^ {0,3}> ?/;
+const QUOTES = /^(?: {0,3}> ?)+/;
 const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*/;
+/** A picture inside the text. Not every one is in base64: drawings are often written out, up to the sign that closes them. */
+const WRITTEN = 'data:image/(?![\\w.+;=-]*;base64,)[\\w.+;=-]+,';
+const UNTIL = (stop: string) => `(?:[^\\s"\`()<>[\\]\\\\${stop}]|\\([^\\s"\`()<>[\\]\\\\${stop}]*\\))+`;
+const DATA = new RegExp(`data:image/[\\w.+;=-]+;base64,[\\w+/=]+|"${WRITTEN}[^"<>\\\\\\n]+|[(<]${WRITTEN}${UNTIL('')}|${WRITTEN}${UNTIL("'")}`, 'gi');
+/** Stands for a data address while the text is read. */
+const PICTURE = 'draftwork-picture:([\\da-f-]{36})';
+/** "[image1]: <data:...>" at the end of the file, which "![][image1]" in the text refers to. */
+const NAMED_PICTURE = new RegExp(`^ {0,3}\\[(?!\\^)([^\\]]+)\\]:\\s*<?${PICTURE}>?(?:\\s+["'(].*)?\\s*$`);
+/** A ">" inside quotes does not end it, unless a quote is left open. */
+const HTML_PICTURES = [/^<img\s(?:"[^"]*"|'[^']*'|[^>"'])*>/i, new RegExp(`^<img\\s[^>]*${PICTURE}[^>]*>`, 'i')];
+const htmlPicture = (text: string) =>
+  /^<img\s/i.test(text) && text.includes('draftwork-picture:') ? (HTML_PICTURES.map((form) => text.match(form)).find((hit) => hit?.[0].match(PICTURE)) ?? null) : null;
+/** In code an address is text, however long. */
+const inCode = (code: string) => code.replaceAll('draftwork-picture:', 'draftwork-address:');
+/** Longer addresses outside of code are pictures that could not be placed, not something to read. */
+const READABLE = 200;
+/** Square brackets keep these names apart from those of footnotes. */
+const pictureName = (name: string) => `[${name.trim().toLowerCase()}]`;
 const blank = (line: string) => !line.trim();
 const indentOf = (line: string) => line.match(/^ */)![0].length;
 
 export function readMarkdown(text: string): ImportedText {
-  const lines = text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+  const pictures = new Map<string, string>();
+  // Taken out first: a picture can be millions of characters long.
+  const light = text.replace(DATA, (hit) => {
+    const id = newId();
+    const src = hit.replace(/^["(<]/, '');
+    pictures.set(id, src);
+    return `${hit.slice(0, hit.length - src.length)}draftwork-picture:${id}`;
+  });
+  const lines = light.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
   const notes = new Map<string, string>();
   const body = takeNotes(lines, notes);
-  const content = readBlocks(body, notes);
-  const [first] = content;
-  const title = first?.type === 'heading' && first.attrs!.level === 1 ? textOf(first) : null;
-  if (title) content.shift();
-  return { title, doc: { type: 'doc', content: content.length ? content : [paragraph([])] } };
+  const shown = new Set<string>();
+  const json = JSON.stringify(readBlocks(body, notes)).replace(/draftwork-(picture|address):([\da-f-]{36})/g, (all, kind, id) => {
+    const src = pictures.get(id);
+    if (src === undefined) return all;
+    if (kind === 'picture' && src.length > READABLE) return '';
+    shown.add(id);
+    return JSON.stringify(src).slice(1, -1);
+  });
+  for (const id of shown) pictures.delete(id);
+  // Where an address was taken out, an empty text may be left, which the document cannot hold.
+  const content: DocJSON[] = joinTexts(JSON.parse(json, (key, value) => (key === 'content' ? joinTexts(value) : value)));
+  // A picture may stand above the title, or at the start of it.
+  const at = content.findIndex((node) => node.type !== 'image');
+  const title = content[at]?.type === 'heading' && content[at].attrs!.level === 1 ? textOf(content[at]) : null;
+  if (title) content.splice(at, 1);
+  return { title, doc: { type: 'doc', content: content.length ? content : [paragraph([])] }, pictures };
 }
 
-const textOf = (node: DocJSON): string => node.text ?? (node.content ?? []).map(textOf).join('');
+const joinTexts = (nodes: DocJSON[]) => joinText(nodes.map((node) => ({ node, marks: node.marks ?? [] })));
+const textOf = (node: DocJSON): string => node.text ?? node.attrs?.alt ?? (node.content ?? []).map(textOf).join('');
 const paragraph = (content: DocJSON[]): DocJSON => ({ type: 'paragraph', attrs: { id: newId() }, content });
 
 /**
- * Collects "[^1]: text" definitions, with indented lines that go on, and returns the other lines.
- * A definition nothing refers to stays in the text, so its words are not lost.
+ * Collects "[^1]: text" definitions, with indented lines that go on, and named pictures, and returns the
+ * other lines. A footnote nothing refers to stays in the text, so its words are not lost.
  */
 function takeNotes(lines: string[], notes: Map<string, string>): string[] {
   const used = new Set(lines.flatMap((line) => [...line.matchAll(/\[\^([^\]\s]+)\](?!:)/g)].map((m) => m[1])));
   const rest: string[] = [];
+  const texts: [string, string][] = [];
   let fenced = false;
   for (let i = 0; i < lines.length; i++) {
-    if (FENCE.test(lines[i])) fenced = !fenced;
+    const plain = (at: number) => (lines[at] ?? '').replace(QUOTES, '');
+    if (FENCE.test(plain(i))) fenced = !fenced;
+    let picture = !fenced && plain(i).match(NAMED_PICTURE);
+    // The address may stand on the next line.
+    if (!fenced && !picture && /\]:\s*$/.test(plain(i)) && (picture = `${plain(i)} ${plain(i + 1)}`.match(NAMED_PICTURE))) i++;
+    if (picture) {
+      const name = pictureName(picture[1]);
+      if (!notes.has(name)) notes.set(name, picture[2]);
+      continue;
+    }
     const hit = !fenced && lines[i].match(NOTE);
     if (!hit || !used.has(hit[1])) {
       rest.push(lines[i]);
@@ -52,9 +103,11 @@ function takeNotes(lines: string[], notes: Map<string, string>): string[] {
     }
     const parts = [lines[i].slice(hit[0].length)];
     while (i + 1 < lines.length && (/^ {2,}\S/.test(lines[i + 1]) || (blank(lines[i + 1]) && /^ {4}\S/.test(lines[i + 2] ?? '')))) parts.push(lines[++i].trim());
-    // Footnotes hold plain text here.
-    notes.set(hit[1], textOf({ content: readInline(parts.join(' '), new Map()) }).replace(/\s+/g, ' ').trim());
+    texts.push([hit[1], parts.join(' ')]);
   }
+  // Footnotes hold plain text here. Read last, because a picture may get its name further down.
+  const pictures = new Map(notes);
+  for (const [name, text] of texts) notes.set(name, textOf({ content: readInline(text, pictures) }).replace(/\s+/g, ' ').trim());
   return rest;
 }
 
@@ -72,8 +125,7 @@ function readBlocks(lines: string[], notes: Map<string, string>): DocJSON[] {
 
     const heading = line.match(HEADING);
     if (heading) {
-      const content = inline(heading[2] ?? '');
-      if (content.length) out.push({ type: 'heading', attrs: { id: newId(), level: Math.min(heading[1].length, 3) }, content });
+      out.push(...withPictures(inline(heading[2] ?? ''), (content) => ({ type: 'heading', attrs: { id: newId(), level: Math.min(heading[1].length, 3) }, content })));
       i++;
       continue;
     }
@@ -81,7 +133,7 @@ function readBlocks(lines: string[], notes: Map<string, string>): DocJSON[] {
     const fence = line.match(FENCE)?.[1];
     if (fence) {
       const code: string[] = [];
-      for (i++; i < lines.length && !(lines[i].trim().startsWith(fence) && !lines[i].trim().slice(fence.length).replaceAll(fence[0], '')); i++) code.push(lines[i]);
+      for (i++; i < lines.length && !(lines[i].trim().startsWith(fence) && !lines[i].trim().slice(fence.length).replaceAll(fence[0], '')); i++) code.push(inCode(lines[i]));
       i++;
       if (code.some((l) => l.trim())) out.push(paragraph(withBreaks(code.map((l) => (l ? [{ type: 'text', text: l }] : [])))));
       continue;
@@ -129,9 +181,32 @@ function readBlocks(lines: string[], notes: Map<string, string>): DocJSON[] {
     const underline = lines[i]?.match(/^ {0,3}(=+|-+)\s*$/)?.[1];
     const content = inline(text.join('\n').trimEnd());
     if (underline) i++;
-    if (content.length) out.push(underline ? { type: 'heading', attrs: { id: newId(), level: underline[0] === '=' ? 1 : 2 }, content } : paragraph(content));
+    out.push(...withPictures(content, underline ? (text) => ({ type: 'heading', attrs: { id: newId(), level: underline[0] === '=' ? 1 : 2 }, content: text }) : paragraph));
   }
   return out;
+}
+
+/** Pictures are blocks here, so the text before and after one becomes a block of its own. */
+function withPictures(content: DocJSON[], block: (content: DocJSON[]) => DocJSON): DocJSON[] {
+  if (!content.some((node) => node.type === 'image')) return content.length ? [block(content)] : [];
+  const [picture, line, caption] = content;
+  // The way captions are exported: a line of their own in italics.
+  if (content.length === 3 && picture.type === 'image' && line.type === 'hardBreak' && caption.text && JSON.stringify(caption.marks) === '[{"type":"italic"}]') {
+    return [{ type: 'image', attrs: { ...picture.attrs, caption: caption.text } }];
+  }
+  const at = content.findIndex((node) => node.type === 'image');
+  const before = trimmed(content.slice(0, at));
+  return [...(before.length ? [block(before)] : []), { type: 'image', attrs: content[at].attrs }, ...withPictures(trimmed(content.slice(at + 1)), block)];
+}
+
+/** Without the spaces and line breaks that stood next to a picture. */
+function trimmed(content: DocJSON[]): DocJSON[] {
+  const isGap = (node: DocJSON) => node.type === 'hardBreak' || (node.type === 'text' && !node.text!.trim());
+  const part = content.slice(content.findIndex((node) => !isGap(node)), content.findLastIndex((node) => !isGap(node)) + 1);
+  if (part[0]?.text) part[0].text = part[0].text.trimStart();
+  const last = part[part.length - 1];
+  if (last?.text) last.text = last.text.trimEnd();
+  return part;
 }
 
 const markerKind = (line: string) => line.match(ITEM)![2].replace(/\d+/, '1');
@@ -184,21 +259,25 @@ function tokenize(text: string, notes: Map<string, string>, links: boolean): Tok
     if (last?.node?.type === 'text' && !last.marks.length) last.node.text += value;
     else if (value) tokens.push({ node: { type: 'text', text: value }, marks: [] });
   };
+  const addPicture = (imageId: string, label = '') =>
+    tokens.push({ node: { type: 'image', attrs: { id: newId(), imageId, alt: textOf({ content: readInline(label, notes) }).trim() } }, marks: [] });
   let underline = -1;
   let i = 0;
   while (i < text.length) {
     const rest = text.slice(i);
     let hit: RegExpMatchArray | null;
+    let picture: string | undefined;
 
     if ((hit = rest.match(/^(?: {2,}|\\)\n */))) tokens.push({ node: { type: 'hardBreak' }, marks: [] });
     else if ((hit = rest.match(/^ *\n */))) add(' ');
     else if ((hit = rest.match(/^\\([!-/:-@[-`{-~])/))) add(hit[1]);
     else if ((hit = rest.match(/^&(#\d{1,7}|#[xX][\da-fA-F]{1,6}|[a-zA-Z]+);/)) && entity(hit[1]) !== null) add(entity(hit[1])!);
-    else if ((hit = rest.match(/^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/))) add(hit[2].replace(/\n/g, ' ').replace(/^ (.*\S.*) $/, '$1'));
+    else if ((hit = rest.match(/^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/))) add(inCode(hit[2].replace(/\n/g, ' ').replace(/^ (.*\S.*) $/, '$1')));
     else if ((hit = rest.match(/^\[\^([^\]\s]+)\]/)) && notes.has(hit[1])) tokens.push({ node: { type: 'footnote', attrs: { text: notes.get(hit[1]) } }, marks: [] });
     else if (links && (hit = rest.match(/^<([a-z][a-z0-9+.-]*:[^\s<>]*|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/i)) && normalizeLink(hit[1])) {
       tokens.push({ node: { type: 'text', text: hit[1] }, marks: [{ type: 'link', attrs: { href: normalizeLink(hit[1]) } }] });
-    } else if ((hit = rest.match(/^<u>/i)) && /<\/u>/i.test(rest)) underline = tokens.push({ marks: [] });
+    } else if ((hit = htmlPicture(rest)) && (picture = hit[0].match(PICTURE)?.[1])) addPicture(picture, hit[0].match(/\salt\s*=\s*(["'])(.*?)\1/is)?.[2]);
+    else if ((hit = rest.match(/^<u>/i)) && /<\/u>/i.test(rest)) underline = tokens.push({ marks: [] });
     else if ((hit = rest.match(/^<\/u>/i)) && underline >= 0) {
       for (const token of tokens.slice(underline)) token.marks.push({ type: 'underline' });
       underline = -1;
@@ -215,8 +294,13 @@ function tokenize(text: string, notes: Map<string, string>, links: boolean): Tok
       const closes = char === '*' ? right : right && (!left || mark(after));
       tokens.push({ marks: [], run: { char, count: size, size, opens, closes } });
     } else {
-      const link = links ? readLink(rest) : null;
-      if (link) {
+      const link = readLink(rest, notes);
+      if (link?.picture) {
+        addPicture(link.picture, link.label);
+        i += link.length;
+        continue;
+      }
+      if (link && links) {
         const inner = tokenize(link.label, notes, false);
         emphasize(inner);
         const href = normalizeLink(link.url);
@@ -234,8 +318,11 @@ function tokenize(text: string, notes: Map<string, string>, links: boolean): Tok
   return tokens;
 }
 
-/** "[label](url)", also with a title, and "![label](url)", which leaves its description. */
-function readLink(text: string): { label: string; url: string; length: number } | null {
+/**
+ * "[label](url)", also with a title, and "![label](url)", which leaves its description. A picture held in the
+ * file itself, also as "![label][name]" or "![name]", has its id in `picture`.
+ */
+function readLink(text: string, notes: Map<string, string>): { label: string; url: string; picture?: string; length: number } | null {
   const start = text.startsWith('![') ? 2 : text[0] === '[' ? 1 : 0;
   if (!start) return null;
   let depth = 1;
@@ -247,10 +334,17 @@ function readLink(text: string): { label: string; url: string; length: number } 
   }
   const target = text
     .slice(end + 1)
-    .match(/^\(\s*(?:<([^<>\n]*)>|((?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))*))(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)/);
-  if (depth || !target) return null;
+    .match(/^\(\s*(?:<([^<>\n]*)>|((?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))*))(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?(?:\s+=\d*x\d*)?\s*\)/);
+  if (depth) return null;
+  const label = text.slice(start, end);
+  if (!target) {
+    const name = text.slice(end + 1).match(/^\[([^\]]*)\]/);
+    const picture = start === 2 && notes.get(pictureName(name?.[1] || label));
+    return picture ? { label, url: '', picture, length: end + 1 + (name?.[0].length ?? 0) } : null;
+  }
   const url = (target[1] ?? target[2]).replace(/\\([!-/:-@[-`{-~])/g, '$1');
-  return { label: text.slice(start, end), url: start === 2 ? '' : url, length: end + 1 + target[0].length };
+  const length = end + 1 + target[0].length;
+  return start === 2 ? { label, url: '', picture: url.match(`^${PICTURE}`)?.[1], length } : { label, url, length };
 }
 
 /** Pairs runs of "*" and "_" the way CommonMark does and marks what is between them. */
@@ -279,9 +373,13 @@ function emphasize(tokens: Token[]): void {
 
 function toNodes(tokens: Token[]): DocJSON[] {
   emphasize(tokens);
+  return joinText(tokens.map(({ node, marks, run }) => ({ node: run ? { type: 'text', text: run.char.repeat(run.count) } : node, marks })));
+}
+
+/** Nodes with their marks, where neighbouring text with the same marks is one node, as the document model wants it. */
+export function joinText(items: { node?: DocJSON; marks: Mark[] }[]): DocJSON[] {
   const nodes: DocJSON[] = [];
-  for (const { node, marks, run } of tokens) {
-    const next = run ? { type: 'text', text: run.char.repeat(run.count) } : node;
+  for (const { node: next, marks } of items) {
     if (!next || (next.type === 'text' && !next.text)) continue;
     const unique = marks.filter((m, i) => marks.findIndex((other) => other.type === m.type) === i).sort((a, b) => (a.type < b.type ? -1 : 1));
     const last = nodes[nodes.length - 1];

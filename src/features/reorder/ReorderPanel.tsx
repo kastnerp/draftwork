@@ -6,7 +6,7 @@ import { useActiveSentence, useDoc, useWorkspace } from '../../workspace/context
 import { Panel } from '../../ui';
 import { BlockList, SelectionActions, useActiveItemId } from './BlockList';
 import { DragArea, DragRow, MoveDialog, Slot, useFollowActive } from './drag';
-import { blockPlaces, cardSections, movingBlocks, movingSentences, type Card } from './places';
+import { blockPlaces, cardSections, movingBlocks, movingSentences, sentencePlaces, type Card } from './places';
 import { useSelection, type Selection } from './selection';
 
 export function ReorderPanel() {
@@ -56,7 +56,7 @@ export function ReorderPanel() {
                 {topicId && <h3 className="reorder-topic">{title || 'Untitled topic'}</h3>}
                 {bySentence ? (
                   <>
-                    <Slot place={lead} />
+                    {lead && <Slot place={lead} />}
                     {cards.map((card) => (
                       <SentenceCard
                         key={card.block.id}
@@ -81,7 +81,7 @@ export function ReorderPanel() {
       {dialog && (
         <MoveDialog
           moving={bySentence ? movingSentences(selected.sentences) : movingBlocks(selected.items)}
-          places={bySentence ? sections.flatMap((s) => [s.lead, ...s.cards.flatMap((c) => [...c.inside, c.after])]) : [...places.values()]}
+          places={bySentence ? sentencePlaces(sections) : [...places.values()]}
           onClose={() => setDialog(false)}
         />
       )}

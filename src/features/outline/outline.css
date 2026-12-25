@@ -39,3 +39,175 @@
   gap: 4px;
   margin-top: 14px;
 }
+
+/* What a section is about, under its topic. */
+.outline-details {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 2px 8px 6px 52px;
+  border: 0;
+  border-left: 4px solid var(--topic);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.outline-section .reorder-row:has(+ .outline-details) {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.outline-details:hover {
+  background: var(--hover);
+}
+.outline-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  color: var(--ink-3);
+  font-size: var(--text-s);
+}
+.outline-summary {
+  color: var(--ink-2);
+  font: 0.9375rem / 1.4 var(--read);
+  overflow-wrap: anywhere;
+}
+.section-form {
+  display: grid;
+  gap: 14px;
+}
+
+/* Corkboard */
+
+.board {
+  grid-area: tool / tool / sheet / sheet;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+}
+.workspace[data-tool="board"] > .sheet {
+  display: none;
+}
+.board-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 18px;
+  padding-top: 10px;
+}
+.board-card {
+  position: relative;
+  min-width: 0;
+}
+.board-card.is-fixed,
+.board-card > .reorder-row {
+  height: 100%;
+  min-height: 210px;
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--topic, var(--rule-strong));
+  border-radius: var(--radius);
+  background: var(--sheet);
+  box-shadow: 0 1px 2px light-dark(rgb(20 35 30 / 0.08), rgb(0 0 0 / 0.4));
+}
+.board-card.is-fixed {
+  padding: 9px 14px;
+}
+.board-card > .reorder-row[data-active] {
+  border-color: var(--topic) var(--blue) var(--blue);
+  box-shadow: none;
+}
+.board-card h3 {
+  padding: 5px 0;
+  color: var(--ink-2);
+}
+.board-start {
+  margin-bottom: 8px;
+  color: var(--ink-3);
+  font: 0.9375rem / 1.45 var(--read);
+  overflow-wrap: anywhere;
+}
+.board-card .reorder-handle {
+  height: 40px;
+}
+.board-card > .reorder-slot {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: -9px;
+  width: 0;
+  height: auto;
+}
+.board-card > .reorder-slot:last-child {
+  right: -9px;
+  left: auto;
+}
+.board-card > .reorder-slot[data-over]::after {
+  inset: 0 auto 0 -1.5px;
+  width: 3px;
+  height: auto;
+}
+.board-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+.board-body > header,
+.board-body > footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 0 0;
+}
+.board-body > footer {
+  padding: 2px 10px 8px 0;
+}
+.board-body :is(input, textarea, select) {
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-2);
+}
+.board-body :is(input, textarea, select):hover {
+  border-color: var(--rule);
+}
+.board-body :is(input, textarea)::placeholder {
+  color: var(--ink-3);
+}
+.board-body .board-title {
+  flex: 1;
+  padding: 5px 4px;
+  color: var(--topic);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.board-body .board-summary {
+  flex: 1;
+  margin-right: 8px;
+  padding: 2px 4px;
+  color: var(--ink);
+  font: 0.96875rem / 1.45 var(--read);
+  resize: none;
+}
+.board-body > footer :is(input, select) {
+  padding: 3px 2px;
+  font-size: var(--text-s);
+}
+.board-body > footer input {
+  flex: 1;
+}
+.board-body > footer .hint {
+  white-space: nowrap;
+}
+.board-new .outline-new {
+  margin-top: 0;
+}
+
+@media (max-width: 820px) {
+  .board {
+    grid-area: sheet / sheet / tool / tool;
+  }
+}

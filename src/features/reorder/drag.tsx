@@ -27,17 +27,23 @@ import './reorder.css';
 const movingOf = (active: Active) => active.data.current as Moving;
 const placeOf = (over: Over | DroppableContainer) => over.data.current as Place;
 
-/** The places that take what is being dragged, top to bottom. */
+/** On the corkboard, the end of a row and the start of the next are one place, shown twice. */
+export const EDGE = ':edge';
+
+/** The places that take what is being dragged, in reading order. */
 const openPlaces = (active: Active, containers: DroppableContainer[], rects: Parameters<CollisionDetection>[0]['droppableRects']) =>
   containers
     .filter((c) => placeOf(c).kind === movingOf(active).kind && rects.has(c.id))
-    .map((c) => ({ id: c.id, place: placeOf(c), top: rects.get(c.id)!.top }))
-    .sort((a, b) => a.top - b.top);
+    .map((c) => ({ id: String(c.id), place: placeOf(c), rect: rects.get(c.id)! }))
+    .sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
 
 const nearestPlace: CollisionDetection = ({ active, droppableContainers, droppableRects, pointerCoordinates, collisionRect }) => {
-  const y = pointerCoordinates?.y ?? collisionRect.top;
-  const places = openPlaces(active, droppableContainers, droppableRects);
-  const nearest = places.sort((a, b) => Math.abs(a.top - y) - Math.abs(b.top - y))[0];
+  const { x, y } = pointerCoordinates ?? { x: collisionRect.left, y: collisionRect.top };
+  const gap = (at: number, from: number, to: number) => Math.max(from - at, 0, at - to);
+  const [nearest] = openPlaces(active, droppableContainers, droppableRects)
+    // In a list a place is a flat line, and how far left or right the pointer is says nothing.
+    .map(({ id, rect }) => ({ id, far: Math.hypot(rect.height && gap(x, rect.left, rect.right), gap(y, rect.top, rect.bottom)) }))
+    .sort((a, b) => a.far - b.far);
   return nearest ? [{ id: nearest.id }] : [];
 };
 
@@ -45,13 +51,15 @@ const nearestPlace: CollisionDetection = ({ active, droppableContainers, droppab
 const nextPlace =
   (editor: { state: EditorState }): KeyboardCoordinateGetter =>
   (event, { currentCoordinates, context: { active, over, droppableContainers, droppableRects } }) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.code];
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.code];
     if (!step || !active) return;
     event.preventDefault();
-    const places = openPlaces(active, droppableContainers.getEnabled(), droppableRects);
-    let i = places.findIndex((p) => p.id === over?.id) + step;
+    const places = openPlaces(active, droppableContainers.getEnabled(), droppableRects).filter((p) => !p.id.endsWith(EDGE));
+    let i = places.findIndex((p) => p.id === String(over?.id).replace(EDGE, '')) + step;
     while (places[i] && !moveOp(movingOf(active), places[i].place)(editor.state)) i += step;
-    return places[i] && { x: currentCoordinates.x, y: places[i].top };
+    if (!places[i]) return;
+    const { rect } = places[i];
+    return { x: rect.height ? rect.left : currentCoordinates.x, y: rect.top };
   };
 
 const announcements: Announcements = {
@@ -68,7 +76,7 @@ const atPointer: Modifier = ({ activatorEvent, activeNodeRect, transform }) =>
     : transform;
 
 const HOW_TO_DRAG =
-  'Press Space to pick this up, the up and down arrow keys to choose a place, Space to drop it and Escape to cancel. The Move to command does the same without dragging.';
+  'Press Space to pick this up, the arrow keys to choose a place, Space to drop it and Escape to cancel. The Move to command does the same without dragging.';
 
 /** Rows are new elements after a move or undo, so focus would be lost, and the next key press with it. */
 export function focusActiveRow(): void {
@@ -97,7 +105,7 @@ export function DragArea({ selection, children }: { selection: Selection; childr
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       // An Esc that cancels a drag, or closes a menu or dialog, keeps the selection.
-      if (event.key !== 'Escape' || moving || isDialogOpen() || (event.target as Element).closest('.menu, input')) return;
+      if (event.key !== 'Escape' || moving || isDialogOpen() || (event.target as Element).closest('.menu, input, textarea')) return;
       selection.clear();
     }
     // On the document, because Safari does not focus a button that is clicked. Captured, to run before dnd-kit ends a drag.
@@ -114,7 +122,7 @@ export function DragArea({ selection, children }: { selection: Selection; childr
       return;
     }
     const undo = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'z';
-    if (!undo || moving || event.target instanceof HTMLInputElement) return;
+    if (!undo || moving || (event.target as Element).matches('input, textarea')) return;
     event.preventDefault();
     flushSync(() => (event.shiftKey ? editor.commands.redo() : editor.commands.undo()));
     if (document.activeElement === document.body) focusActiveRow();
@@ -174,7 +182,7 @@ export function DragRow({ id, moving, active, selected, children }: DragRowProps
       onPointerDown={(event: PointerEvent) => {
         const target = event.target as Element;
         // Fields and open menus inside the row need their own pointer, and a finger on the text scrolls the list.
-        if (target.closest('input, .menu') || (event.pointerType === 'touch' && !target.closest('.reorder-handle'))) return;
+        if (target.closest('input, textarea, select, .menu') || (event.pointerType === 'touch' && !target.closest('.reorder-handle'))) return;
         listeners?.onPointerDown(event);
       }}
     >

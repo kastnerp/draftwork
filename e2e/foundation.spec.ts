@@ -44,7 +44,9 @@ test('a failed save is shown, blocks leaving, and can be tried again', async ({ 
   await typeText(page, ' At risk.');
   await expect(page.getByText('Not saved')).toBeVisible();
   await page.getByRole('link', { name: 'Draftwork, all essays' }).click();
-  await page.getByRole('dialog', { name: 'Leave without saving?' }).getByRole('button', { name: 'Cancel' }).click();
+  const leaving = page.getByRole('dialog', { name: 'Leave without saving?' });
+  await expect(leaving).toContainText('This browser keeps a copy');
+  await leaving.getByRole('button', { name: 'Cancel' }).click();
   await expect(editor(page)).toHaveText('Safe. At risk.');
   await expect(page).toHaveURL(/#\/essay\//);
   await page.evaluate(() => (window as unknown as { heal(): void }).heal());

@@ -1,4 +1,5 @@
 import { HomePage } from '../features/home/HomePage';
+import { ListPage } from '../features/lists/ListPage';
 import { NotesPage } from '../features/notes-page/NotesPage';
 import { ReferencesPage } from '../features/references/ReferencesPage';
 import { TrashPage } from '../features/trash/TrashPage';
@@ -15,6 +16,8 @@ function page(route: Exclude<Route, { page: 'essay' }>) {
     case 'home':
     case 'folder':
       return <HomePage route={route} />;
+    case 'list':
+      return <ListPage id={route.id} />;
     case 'notes':
       return <NotesPage />;
     case 'references':

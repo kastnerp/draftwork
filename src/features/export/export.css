@@ -13,3 +13,16 @@
 .export-warning {
   color: var(--red);
 }
+.export-format {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.export-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.export-format > :is(:first-child, :last-child) {
+  grid-column: 1 / -1;
+}

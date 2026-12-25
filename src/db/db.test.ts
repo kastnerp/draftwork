@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import type { Node } from '@tiptap/pm/model';
+import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { p, stateOf } from '../core/__tests__/helpers';
 import { parseDoc } from '../editor/schema';
 import { Autosave, recoverDraft, type SaveState } from './autosave';
-import { db } from './db';
+import { db, isStorageFull } from './db';
 import * as repo from './repo';
 import type { Essay } from './types';
 
@@ -70,10 +71,77 @@ describe('Autosave', () => {
     vi.spyOn(db.essays, 'update').mockRejectedValueOnce(new Error('Quota exceeded'));
     tab.type('Precious.');
     expect(await tab.save.flush()).toBe(false);
-    expect(tab.states.at(-1)).toEqual({ status: 'error', message: 'Quota exceeded' });
+    expect(tab.states.at(-1)).toEqual({ status: 'error', message: 'Quota exceeded', full: false, revision: 0 });
     expect(tab.save.dirty).toBe(true);
     expect(await tab.save.flush()).toBe(true);
     expect(await textOf(essay.id)).toBe('Precious.');
+  });
+
+  it('leaves what it cannot save to the draft once the essay is closed', async () => {
+    const essay = await openEssay();
+    const tab = openTab(essay);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const update = vi.spyOn(db.essays, 'update').mockRejectedValue(new Error('Broken'));
+    tab.type('Precious.');
+    const flush = vi.spyOn(tab.save, 'flush');
+    const triesAgain = async () => {
+      await flush.mock.results.at(-1)!.value;
+      flush.mockClear();
+      vi.advanceTimersByTime(60_000);
+      return flush.mock.calls.length > 0;
+    };
+    void tab.save.flush();
+    expect(await triesAgain()).toBe(true);
+    tab.save.leave();
+    expect(await triesAgain()).toBe(false);
+    expect(Object.values(localStorage).join()).toContain('Precious.');
+    update.mockRestore();
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  it('keeps the text of two tabs apart when both go on from one draft', async () => {
+    const essay = await openEssay();
+    const a = openTab(essay);
+    const update = vi.spyOn(db.essays, 'update').mockRejectedValue(new Error('Broken'));
+    a.type('From A.');
+    await a.save.flush();
+    const { key, doc } = (await recoverDraft(essay))!;
+    const b = new Autosave(essay, parseDoc(doc), { onState() {}, load: (e) => parseDoc(e.doc), onConflict() {} }, key);
+    b.changed(docOf('From B.'));
+    await b.flush();
+    b.leave();
+    await a.save.flush();
+    update.mockRestore();
+    expect(await a.save.flush()).toBe(true);
+    expect(Object.values(localStorage).join()).toContain('From B.');
+    localStorage.clear();
+  });
+
+  it('promises no copy of an essay that is gone', async () => {
+    const essay = await openEssay();
+    const tab = openTab(essay);
+    await repo.deleteEssay(essay.id);
+    tab.type('Orphan.');
+    await tab.save.flush();
+    expect(tab.save.hasDraft).toBe(false);
+  });
+
+  it('says when storage is full, and keeps a copy where other tabs find its pictures', async () => {
+    const essay = await openEssay();
+    const tab = openTab(essay);
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('Disk full', 'QuotaExceededError');
+    });
+    tab.type('Precious.');
+    expect(await tab.save.flush()).toBe(false);
+    expect(tab.states.at(-1)).toMatchObject({ status: 'error', full: true });
+    expect(Object.values(localStorage).join()).toContain('Precious.');
+    // The way a browser says it when only the end of the transaction fails.
+    expect(isStorageFull(new Dexie.AbortError(new DOMException('', 'QuotaExceededError') as never))).toBe(true);
+    put.mockRestore();
+    expect(await tab.save.flush()).toBe(true);
+    expect(localStorage).toHaveLength(0);
   });
 
   it('keeps the losing copy as a version when two tabs edit one essay', async () => {

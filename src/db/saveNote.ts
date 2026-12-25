@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isStorageFull } from './db';
 import { updateNote } from './repo';
 
 type NotePatch = Parameters<typeof updateNote>[1];
@@ -9,6 +10,7 @@ const RETRY = 5000;
 const pending = new Map<string, NotePatch>();
 /** The same once a save has failed, for the screen. Null while all is well. */
 let unsaved: ReadonlyMap<string, NotePatch> | null = null;
+let full = false;
 let retry: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
@@ -24,6 +26,7 @@ export async function saveNote(id: string, patch: NotePatch = {}): Promise<void>
   } catch (error) {
     console.error(error);
     failed = true;
+    full = isStorageFull(error);
     clearTimeout(retry);
     retry = setTimeout(retryNotes, RETRY);
   }
@@ -43,5 +46,8 @@ export const useUnsavedNotes = () =>
     },
     () => unsaved,
   );
+
+/** Whether they could not be stored because storage is full. */
+export const isNoteStorageFull = () => unsaved !== null && full;
 
 globalThis.addEventListener?.('beforeunload', (event) => unsaved && event.preventDefault());

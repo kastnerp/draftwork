@@ -44,3 +44,67 @@
   padding: 24px 28px;
   font-size: 1.0625rem;
 }
+
+/* Changes: added words are underlined and removed ones struck through, so they do not depend on colour. */
+.changes {
+  padding: 20px 24px;
+  font: 1.0625rem / 1.65 var(--read);
+  overflow-wrap: break-word;
+}
+.changes p + p,
+.changes details + p,
+.changes p + details,
+.changes details p {
+  margin-top: 0.7em;
+}
+.changes [data-type="outlineTopic"],
+.changes [data-type="heading"] {
+  font-weight: 700;
+}
+.changes ins,
+.changes del {
+  border-radius: 2px;
+  color: var(--ink);
+  text-decoration-thickness: 1.5px;
+}
+.changes ins {
+  background: var(--green-wash);
+  text-decoration-color: var(--green);
+}
+.changes del {
+  background: var(--red-wash);
+  text-decoration-color: var(--red);
+}
+.changes del + ins {
+  margin-left: 0.2em;
+}
+.changes summary,
+.changes-label {
+  color: var(--ink-3);
+  font: 400 var(--text-s) var(--ui);
+}
+.changes summary {
+  cursor: pointer;
+}
+.changes-label {
+  margin-right: 8px;
+}
+.changes [data-moved] {
+  padding-left: 12px;
+  border-left: 3px solid var(--blue);
+}
+/* Screen readers do not announce <ins> and <del> on their own. */
+.changes ins::before,
+.changes del::before {
+  position: absolute;
+  clip-path: inset(50%);
+  content: " (added:) ";
+}
+.changes del::before {
+  content: " (removed:) ";
+}
+.dialog .switch {
+  margin: 0 -20px;
+  padding: 0 20px;
+  background: var(--raised);
+}

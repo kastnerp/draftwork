@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBibtex, sameWork } from './bibtex';
+import { parseBibtex, sameWork, writeBibtex } from './bibtex';
 
 const one = (text: string) => {
   const { references, problems } = parseBibtex(text);
@@ -59,6 +59,13 @@ describe('parseBibtex', () => {
       'Kurt Gödel', 'Paul Erdős', 'Hans Ørsted', 'José Muñoz', 'Émile François',
     ]);
     expect(one("@book{k, title={na{\\\"\\i}ve ``quotes'' --- 5\\% of Stra{\\ss}e}}").title).toBe('naïve “quotes” — 5% of Straße');
+    expect(one('@book{k, title={The $\\alpha$ of \\textasciitilde{}x, a -{}- b}}').title).toBe('The α of ~x, a -- b');
+  });
+
+  it('keeps amounts of money, also when it reads its own file back', () => {
+    const [money] = parseBibtex(String.raw`@book{a, title={Living on \$5 to \$10 a day}}`).references;
+    expect(money.title).toBe('Living on $5 to $10 a day');
+    expect(parseBibtex(writeBibtex([{ ...money, id: 'a' }]).text).references[0].title).toBe(money.title);
   });
 
   it('chooses the type and where the container comes from', () => {
@@ -77,7 +84,7 @@ describe('parseBibtex', () => {
     const { references, problems } = parseBibtex('@book{open, title={A\n@book{ok, title={B}}\n@book{none, year=2000}\n@book{bad, title={C} oops}');
     expect(references.map((r) => r.title)).toEqual(['B']);
     expect(problems).toEqual(['“open”: the closing brace is missing.', '“none”: there is no title.', '“bad”: the text near “oops” cannot be read.']);
-    expect(parseBibtex('just text')).toEqual({ references: [], problems: [] });
+    expect(parseBibtex('just text')).toEqual({ references: [], keys: [], problems: [] });
   });
 });
 

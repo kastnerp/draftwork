@@ -135,7 +135,7 @@ test('a Markdown file is imported into the folder that is open', async ({ page }
   await library(page).getByRole('link', { name: 'Drafts' }).click();
   await expect(page.getByRole('heading', { name: 'Drafts', level: 1 })).toBeVisible();
   const chooser = page.waitForEvent('filechooser');
-  await pick(page, 'Library menu', 'Import Markdown or text');
+  await pick(page, 'Library menu', 'Import Markdown, LaTeX or text');
   await (await chooser).setFiles({ name: 'rivers.md', mimeType: 'text/markdown', buffer: Buffer.from('# On rivers\n\nWater runs down.') });
   await expect(editor(page)).toHaveText('Water runs down.');
   await expect(page.getByRole('banner').getByRole('link', { name: 'Drafts' })).toBeVisible();

@@ -1,8 +1,10 @@
-import { mergeAttributes, Node } from '@tiptap/core';
+import { commands, createChainableState, isMacOS, mergeAttributes, Node, type Command } from '@tiptap/core';
 import { joinBackward, joinForward } from '@tiptap/pm/commands';
+import type { Node as DocNode } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 import { ReactNodeViewRenderer } from '@tiptap/react';
-import { TOPIC_COLORS } from '../core/outline';
+import { STAGES, TOPIC_COLORS } from '../core/outline';
+import { ImageView } from '../features/images/ImageView';
 import { CitationView } from '../features/references/CitationView';
 import { FootnoteView } from '../features/references/FootnoteView';
 
@@ -27,6 +29,18 @@ function meetsTopic({ selection, doc }: EditorState, dir: 1 | -1): boolean {
   return above?.type.name === 'outlineTopic' && below?.type.name !== 'outlineTopic' && above.content.size > 0 && !!below?.content.size;
 }
 
+/** How many topics have a summary, a status or keywords. */
+const described = (doc: DocNode) =>
+  doc.children.filter(({ type, attrs }) => type.name === 'outlineTopic' && (attrs.summary || attrs.stage || attrs.keywords.length)).length;
+
+/** Does nothing where the command would take such a topic away: the text shows only its title, so the loss would go unseen. */
+const keepDescribed = (command: Command): Command => (props) => {
+  const { state } = props.editor;
+  const { tr } = state;
+  if (state.selection.empty) command({ ...props, tr, state: createChainableState({ state, transaction: tr }), dispatch: () => undefined });
+  return described(tr.doc) < described(state.doc) || command(props);
+};
+
 /** Planning scaffolding: starts a section, never counted or exported. Only allowed at the top level. */
 export const OutlineTopic = Node.create({
   name: 'outlineTopic',
@@ -40,16 +54,70 @@ export const OutlineTopic = Node.create({
         parseHTML: (el) => TOPIC_COLORS.find((c) => c === el.getAttribute('data-color')) ?? 'slate',
         renderHTML: ({ color }) => ({ 'data-color': color }),
       },
+      summary: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-summary') ?? '',
+        renderHTML: ({ summary }) => (summary ? { 'data-summary': summary } : {}),
+      },
+      stage: {
+        default: null,
+        parseHTML: (el) => STAGES.find((s) => s === el.getAttribute('data-stage')) ?? null,
+        renderHTML: ({ stage }) => (stage ? { 'data-stage': stage } : {}),
+      },
+      keywords: {
+        default: [],
+        // A keyword cannot hold a comma: commas separate them wherever they are typed.
+        parseHTML: (el) => (el.getAttribute('data-keywords') ?? '').split(',').filter(Boolean),
+        renderHTML: ({ keywords }) => (keywords.length ? { 'data-keywords': keywords.join(',') } : {}),
+      },
     };
   },
   parseHTML: () => [{ tag: 'div[data-topic]' }],
   renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-topic': '' }), 0],
+  // The browser would delete by itself for these two. With a selection, Shift+Delete cuts on Windows.
+  addKeyboardShortcuts() {
+    const { editor } = this;
+    const asDelete = () =>
+      editor.state.selection.empty && !!editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, new KeyboardEvent('keydown', { key: 'Delete' })));
+    return { 'Shift-Delete': asDelete, ...(isMacOS() && { 'Ctrl-k': asDelete }) };
+  },
   // Every deleting key ends in these. A topic holds plain text only, so text that joined it would lose its
   // variants, comments and footnotes, and would no longer be exported.
   addCommands: () => ({
-    joinBackward: () => ({ state, dispatch }) => meetsTopic(state, -1) || joinBackward(state, dispatch),
-    joinForward: () => ({ state, dispatch }) => meetsTopic(state, 1) || joinForward(state, dispatch),
+    joinBackward: () => keepDescribed(({ state, dispatch }) => meetsTopic(state, -1) || joinBackward(state, dispatch)),
+    joinForward: () => keepDescribed(({ state, dispatch }) => meetsTopic(state, 1) || joinForward(state, dispatch)),
+    // In an empty block: Backspace at the start of the essay, and Delete.
+    clearNodes: () => keepDescribed(commands.clearNodes()),
+    deleteCurrentNode: () => keepDescribed(commands.deleteCurrentNode()),
+    splitBlock: (options) => (props) => {
+      const { parent, parentOffset } = props.state.selection.$from;
+      const done = commands.splitBlock(options)(props);
+      const { $from } = props.tr.selection;
+      // The lower half is a new topic, and what is said about the old one does not hold for it.
+      if (done && props.dispatch && parentOffset && parent.type.name === 'outlineTopic' && $from.parent.type === parent.type) {
+        props.tr.setNodeMarkup($from.before(), null, { id: parent.attrs.id, color: parent.attrs.color });
+      }
+      return done;
+    },
   }),
+});
+
+/** A picture with its caption. The picture itself is in the `images` table, so saving the text does not write it again. */
+export const Image = Node.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  addAttributes() {
+    const text = (name: string, html: string) => ({
+      default: '',
+      parseHTML: (el: HTMLElement) => el.getAttribute(html) ?? '',
+      renderHTML: (attrs: Record<string, string>) => ({ [html]: attrs[name] }),
+    });
+    return { imageId: text('imageId', 'data-image-id'), caption: text('caption', 'data-caption'), alt: text('alt', 'data-alt') };
+  },
+  parseHTML: () => [{ tag: 'figure[data-image-id]' }],
+  renderHTML: ({ HTMLAttributes }) => ['figure', HTMLAttributes],
+  addNodeView: () => ReactNodeViewRenderer(ImageView),
 });
 
 export const Citation = Node.create({

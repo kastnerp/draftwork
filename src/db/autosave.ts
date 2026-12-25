@@ -2,10 +2,11 @@ import type { Node } from '@tiptap/pm/model';
 import { newId } from '../core/id';
 import { docStats } from '../core/stats';
 import type { DocJSON } from '../editor/schema';
+import { draftPrefix, isStorageFull } from './db';
 import { createVersion, getEssay, saveEssayDoc, updateVersion } from './repo';
 import type { Essay } from './types';
 
-export type SaveState = { status: 'saved' | 'saving' } | { status: 'error'; message: string };
+export type SaveState = { status: 'saved' | 'saving' } | { status: 'error'; message: string; full: boolean; revision: number };
 
 export interface AutosaveHost {
   onState(state: SaveState): void;
@@ -31,6 +32,9 @@ export class Autosave {
   private readonly draftKey: string;
   /** The last save did not succeed. */
   failing = false;
+  /** localStorage has what could not be saved. */
+  hasDraft = false;
+  private left = false;
 
   constructor(
     private essay: Essay,
@@ -42,7 +46,7 @@ export class Autosave {
     this.revision = essay.revision;
     this.doc = doc;
     this.savedDoc = recovered ? null : doc;
-    this.draftKey = recovered ?? `${draftPrefix(essay.id)}:${newId()}`;
+    this.draftKey = ownDraft(`${draftPrefix(essay.id)}:${newId()}`, recovered);
   }
 
   get dirty(): boolean {
@@ -67,8 +71,18 @@ export class Autosave {
   /** For tab hide: a synchronous copy first, since a closing tab may not finish an IndexedDB write. */
   flushOnHide(): void {
     if (!this.dirty) return;
-    writeDraft(this.draftKey, { revision: this.revision, doc: this.doc.toJSON() });
+    this.keepDraft();
     void this.flush();
+  }
+
+  /** The essay is no longer on screen. From here on its draft holds what cannot be saved, and the next visit goes on from there. */
+  leave(): void {
+    this.left = true;
+    void this.flush();
+  }
+
+  private keepDraft(): void {
+    this.hasDraft = writeDraft(this.draftKey, { revision: this.revision, doc: this.doc.toJSON() });
   }
 
   /** The stored essay changed. Follows it when this tab has nothing unsaved; otherwise the next save finds the conflict. */
@@ -105,8 +119,13 @@ export class Autosave {
       }
     } catch (error) {
       this.failing = true;
-      this.host.onState({ status: 'error', message: error instanceof Error ? error.message : String(error) });
-      this.schedule(RETRY);
+      // Another tab may delete unused pictures to make room, and must find the ones in this text.
+      this.keepDraft();
+      // Nothing could open the copy of an essay that was deleted for good.
+      const isGone = !(await getEssay(this.essay.id).catch(() => this.essay));
+      if (isGone) this.hasDraft = false;
+      this.host.onState({ status: 'error', message: error instanceof Error ? error.message : String(error), full: isStorageFull(error), revision: this.revision });
+      if (!this.left || !(this.hasDraft || isGone)) this.schedule(RETRY);
       return false;
     }
     this.failing = false;
@@ -129,14 +148,27 @@ interface Draft {
   doc: DocJSON;
 }
 
-/** Each tab writes a key of its own behind this, so tabs cannot erase each other's text. */
-const draftPrefix = (essayId: string) => `draftwork:unsaved:${essayId}`;
-
-function writeDraft(key: string, draft: Draft): void {
+/** False when there is no room for it. */
+function writeDraft(key: string, draft: Draft): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(draft));
+    return true;
   } catch {
-    // Storage is full: the IndexedDB save that follows is the real one, this copy only covers a closing tab.
+    return false;
+  }
+}
+
+/** Moves a recovered draft to a key of this tab: the tab that wrote it may still be open and write it again. */
+function ownDraft(key: string, recovered: string | null): string {
+  const text = recovered && localStorage.getItem(recovered);
+  if (!text) return key;
+  localStorage.removeItem(recovered);
+  try {
+    localStorage.setItem(key, text);
+    return key;
+  } catch {
+    localStorage.setItem(recovered, text);
+    return recovered;
   }
 }
 
@@ -158,7 +190,13 @@ export async function recoverDraft(essay: Essay): Promise<{ key: string; doc: Do
         recovered = { key, doc: draft.doc };
         continue;
       }
-      await createVersion(essay.id, draft.doc, 'Recovered after a tab closed');
+      try {
+        await createVersion(essay.id, draft.doc, 'Recovered after a tab closed');
+      } catch (error) {
+        // Storage may be full. The draft waits for the next visit.
+        console.error(error);
+        continue;
+      }
     }
     localStorage.removeItem(key);
   }

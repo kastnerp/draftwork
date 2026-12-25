@@ -8,7 +8,7 @@ export function useDraft(stored: string, save: (value: string) => void) {
   const [draft, setDraft] = useState<string | null>(null);
   return {
     value: draft ?? stored,
-    onChange(event: ChangeEvent<HTMLInputElement>) {
+    onChange(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
       setDraft(event.target.value);
       save(event.target.value);
     },

@@ -7,6 +7,10 @@
 }
 
 @media print {
+  /* Dark text on paper, whatever theme the app uses. Page numbers take their colour from here. */
+  html:has(.print-page) {
+    color-scheme: light !important;
+  }
   html:has(.print-page),
   html:has(.print-page) body {
     height: auto;
@@ -19,15 +23,47 @@
     display: block;
     max-width: none;
     padding: 0;
-    /* Dark text on paper, whatever theme the app uses. */
-    color-scheme: light;
     color: var(--ink);
-    font-size: 12pt;
+  }
+  /* In proportion to the text, as in Word. */
+  .print-page :is(h1, h2, h3) {
+    font-family: inherit;
+    font-size: 1em;
+  }
+  .print-page h1 {
+    font-size: 1.25em;
+  }
+  .print-page h2 {
+    font-size: 1.083em;
   }
   .print-page .print-title {
     margin-bottom: 1.2em;
-    font-size: 18pt;
+    font-size: 1.5em;
     text-align: center;
+  }
+  .print-page .print-first {
+    display: grid;
+    /* A long address wraps instead of widening the page, which would shrink the whole essay. */
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    min-height: 90vh;
+    text-align: center;
+    break-after: page;
+  }
+  .print-page figure {
+    margin-inline: 0;
+    text-align: center;
+    break-inside: avoid;
+  }
+  .print-page figure img {
+    max-width: 100%;
+    height: auto;
+    /* On a low page there has to be room for the caption too. */
+    max-height: min(20cm, 85vh);
+    object-fit: contain;
+  }
+  .print-page figcaption {
+    font-size: 0.85em;
   }
   .print-page h1,
   .print-page h2,

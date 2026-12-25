@@ -217,11 +217,24 @@ test('comments are made, found, resolved and outlive their text', async ({ page 
   await expect(items).toHaveCount(1);
 });
 
+test('a click into commented text does not end full screen', async ({ page }) => {
+  await newEssay(page, 'One bright day.');
+  await openPanel(page, 'Comments');
+  await select(page, 4, 6);
+  await panel(page, 'Comments').getByRole('button', { name: 'Needs work' }).click();
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  await editor(page).locator('[data-comment]').click();
+  await page.keyboard.type('er');
+  await expect(editor(page)).toHaveText(/er/);
+  await expect(page.getByRole('button', { name: 'Leave full screen' })).toBeVisible();
+  await expect(panel(page, 'Comments')).toBeHidden();
+});
+
 test('a Markdown file opens as a new essay', async ({ page }) => {
   await newEssay(page, 'Old.');
   await openPanel(page, 'Export');
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Choose a file' }).click();
+  await page.getByRole('button', { name: 'Choose files' }).click();
   await (await chooser).setFiles({ name: 'draft.md', mimeType: 'text/markdown', buffer: Buffer.from('# New title\n\nHello **bold** <img src=x onerror=alert(1)>[^1].\n\n- [x] done\n\n[^1]: Aside.') });
   await expect(page.getByRole('textbox', { name: 'Essay name' })).toHaveValue('New title');
   await expect(editor(page).locator('p').first()).toHaveText('Hello bold <img src=x onerror=alert(1)>.');

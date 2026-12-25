@@ -4,21 +4,24 @@ interface FileInputProps {
   /** Open the browser's file chooser with `ref.current.click()`. */
   ref: Ref<HTMLInputElement>;
   accept: string;
-  onFile: (file: File) => void;
+  multiple?: boolean;
+  /** Always at least one. */
+  onFiles: (files: File[]) => void;
 }
 
-export function FileInput({ ref, accept, onFile }: FileInputProps) {
+export function FileInput({ ref, accept, multiple, onFiles }: FileInputProps) {
   return (
     <input
       ref={ref}
       type="file"
       accept={accept}
+      multiple={multiple}
       hidden
       onChange={(e) => {
-        const file = e.target.files?.[0];
+        const files = [...(e.target.files ?? [])];
         // Lets the same file be chosen again.
         e.target.value = '';
-        if (file) onFile(file);
+        if (files.length) onFiles(files);
       }}
     />
   );

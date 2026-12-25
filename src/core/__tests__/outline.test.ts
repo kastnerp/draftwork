@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeLink, isSafeUrl } from '../links';
-import { addTopic, deleteTopic, getSections, moveSection, renameTopic, sectionAt, setTopicColor } from '../outline';
+import { addTopic, deleteTopic, getSections, moveSection, renameTopic, sectionAt, sectionWords, setTopic } from '../outline';
 import { countWords, docStats } from '../stats';
-import { br, cite, h, li, note, p, run, stateOf, topic, ul } from './helpers';
+import { br, cite, h, image, li, note, p, run, stateOf, topic, ul } from './helpers';
 
 const doc = () => stateOf(p('x', 'Before.'), topic('t1', 'One'), p('a', 'A.'), p('b', 'B.'), topic('t2', 'Two'), ul('u', li('i', p('l', 'L1.')), li('j', p('m', 'L2.'))), topic('t3', 'Three'));
 const shape = (state: ReturnType<typeof doc>) => getSections(state.doc).map((s) => [s.title, ...s.items.map((i) => i.text)]);
@@ -27,11 +27,26 @@ describe('sections', () => {
     expect(state.selection.$from.parent.textContent).toBe('New');
     state = run(state, (s) => renameTopic(s, 't1', '  Fresh \n name '));
     expect(shape(state)[1][0]).toBe('Fresh name');
-    state = run(state, (s) => setTopicColor(s, 't1', 'blue'));
+    state = run(state, (s) => setTopic(s, 't1', { color: 'blue' }));
     expect(getSections(state.doc)[1].color).toBe('blue');
     expect(shape(run(doc(), (s) => deleteTopic(s, 't2', false)))).toEqual([['', 'Before.'], ['One', 'A.', 'B.', 'L1. · L2.'], ['Three']]);
     expect(shape(run(doc(), (s) => deleteTopic(s, 't1', true)))).toEqual([['', 'Before.'], ['Two', 'L1. · L2.'], ['Three']]);
     expect(renameTopic(doc(), 'a', 'Not a topic')).toBeNull();
+  });
+
+  it('keeps what is known about a section when the section moves', () => {
+    const info = { summary: 'Why it matters', stage: 'draft', keywords: ['method', 'Rome'] } as const;
+    let state = run(doc(), (s) => setTopic(s, 't2', { ...info, keywords: [...info.keywords] }));
+    state = run(state, (s) => moveSection(s, 't2', 't1'));
+    expect(getSections(state.doc)[1]).toMatchObject({ topicId: 't2', color: 'slate', ...info });
+    expect(setTopic(state, 'a', { summary: 'Not a topic' })).toBeNull();
+    expect(setTopic(state, 't2', { stage: 'draft' })).toBeNull();
+  });
+
+  it('counts the words of a section, in lists too and without its title, notes and captions', () => {
+    const state = stateOf(topic('t', 'A long title'), p('a', 'One two.', note('hidden')), ul('u', li('i', p('l', 'Three')), li('j', p('m', 'four'))), image('g', 'A caption'));
+    expect(getSections(state.doc).map(sectionWords)).toEqual([4]);
+    expect(getSections(state.doc)[0].items.at(-1)!.text).toBe('A caption');
   });
 
   it('puts the first topic of an empty essay above the empty paragraph', () => {
