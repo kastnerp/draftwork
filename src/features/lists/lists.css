@@ -1,0 +1,59 @@
+.list-form {
+  display: grid;
+  gap: 14px;
+}
+.list-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 0;
+  border: 0;
+}
+.list-form legend {
+  margin-bottom: 6px;
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+.list-form fieldset + .hint {
+  margin-top: -8px;
+  font-size: var(--text-s);
+}
+
+.list-count {
+  margin-bottom: 14px;
+}
+.list-row {
+  padding: 12px 0;
+}
+.list-row ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding-left: 18px;
+  border-left: 1px solid var(--rule);
+}
+.list-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  color: var(--ink-3);
+  font-size: var(--text-s);
+}
+.list-line > a {
+  color: var(--ink);
+  font: 400 var(--text-m) / 1.4 var(--read);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.list-row > .list-line > a {
+  font-size: var(--text-l);
+}
+.list-line > a:hover {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.list-row p {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}

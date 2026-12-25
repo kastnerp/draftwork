@@ -9,7 +9,8 @@ import { useActiveItemId } from '../reorder/BlockList';
 import { DragArea, DragRow, EDGE, MoveDialog, Slot, useFollowActive } from '../reorder/drag';
 import { sectionPlaces, topicName, type Moving, type Place } from '../reorder/places';
 import { useSelection } from '../reorder/selection';
-import { movingSection, StageOptions, TopicMenu } from './TopicMenu';
+import { StageOptions } from './labels';
+import { movingSection, TopicMenu } from './TopicMenu';
 import { NewTopic, ViewSwitch } from './views';
 import './outline.css';
 

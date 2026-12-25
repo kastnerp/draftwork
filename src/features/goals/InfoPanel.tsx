@@ -1,9 +1,10 @@
 import { docStats } from '../../core/stats';
 import { updateEssay } from '../../db/repo';
 import type { Essay } from '../../db/types';
-import { Panel } from '../../ui';
+import { Panel, useDraft } from '../../ui';
 import { dateTime, plural } from '../../ui/format';
 import { useDoc, useWorkspace } from '../../workspace/context';
+import { parseTags } from '../references/tags';
 import './goals.css';
 
 const DISPLAY: Record<Essay['goal']['display'], string> = {
@@ -23,6 +24,7 @@ export function InfoPanel() {
   const { essay } = useWorkspace();
   const stats = docStats(useDoc());
   const { goal } = essay;
+  const keywords = useDraft((essay.keywords ?? []).join(', '), (value) => void updateEssay(essay.id, { keywords: parseTags(value) }));
 
   return (
     <Panel title="Info and goals">
@@ -75,6 +77,11 @@ export function InfoPanel() {
           </select>
         </label>
       </section>
+
+      <label className="field goal-keywords">
+        Keywords, separated by commas
+        <input className="input" placeholder="For saved lists and search" autoComplete="off" {...keywords} />
+      </label>
 
       <dl className="goal-stats">
         <Stat label="Created" value={dateTime(essay.createdAt)} />

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { deleteTopic, sectionWords, setTopic, STAGE_NAMES, STAGES, TOPIC_COLORS, type Section, type Stage } from '../../core/outline';
+import { deleteTopic, sectionWords, setTopic, TOPIC_COLORS, type Section, type Stage } from '../../core/outline';
 import { Button, choose, Dialog, Menu, type MenuItem } from '../../ui';
 import { plural } from '../../ui/format';
 import { addNote, saveForLater } from '../../workspace/actions';
@@ -8,6 +8,7 @@ import { useWorkspace } from '../../workspace/context';
 import { parseTags } from '../references/tags';
 import { focusActiveRow } from '../reorder/drag';
 import { topicName, type Moving } from '../reorder/places';
+import { Keywords, StageLabel, StageOptions } from './labels';
 
 export const movingSection = (section: Section): Moving => ({
   kind: 'section',
@@ -64,38 +65,6 @@ export function TopicMenu({ section, first, onMove }: { section: Section; first:
         { label: 'Delete topic', icon: 'trash', danger: true, onSelect: remove },
       ]}
     />
-  );
-}
-
-/** Filled further the further a section is, so it does not depend on colour. */
-const SIGNS: Record<Stage, string> = { todo: '○', draft: '◐', done: '●' };
-
-export function StageLabel({ stage }: { stage: Stage }) {
-  return (
-    <span className="stage" data-stage={stage}>
-      <span aria-hidden="true">{SIGNS[stage]}</span> {STAGE_NAMES[stage]}
-    </span>
-  );
-}
-
-export function Keywords({ keywords }: { keywords: string[] }) {
-  return keywords.map((keyword) => (
-    <span key={keyword} className="keyword">
-      {keyword}
-    </span>
-  ));
-}
-
-export function StageOptions() {
-  return (
-    <>
-      <option value="">No status</option>
-      {STAGES.map((stage) => (
-        <option key={stage} value={stage}>
-          {STAGE_NAMES[stage]}
-        </option>
-      ))}
-    </>
   );
 }
 

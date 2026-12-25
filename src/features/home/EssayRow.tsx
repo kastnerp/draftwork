@@ -4,6 +4,7 @@ import { restoreEssay, trashEssay, updateEssay } from '../../db/repo';
 import { STATUS_NAMES, type Essay, type EssayStatus, type Folder } from '../../db/types';
 import { Icon, IconButton, Menu, toast } from '../../ui';
 import { day, plural } from '../../ui/format';
+import { Keywords } from '../outline/labels';
 import { MoveDialog, NameDialog } from './dialogs';
 import { folderPath, type Excerpt } from './library';
 
@@ -36,6 +37,7 @@ export function EssayRow({ essay, folders, excerpt }: { essay: Essay; folders: F
           {place && <span>{place}</span>}
           <span>{plural(essay.wordCount, 'word')}</span>
           <span>Edited {day(essay.updatedAt)}</span>
+          <Keywords keywords={essay.keywords} />
         </p>
         {excerpt && (
           <p className="home-excerpt">

@@ -73,19 +73,6 @@
   font: 0.9375rem / 1.4 var(--read);
   overflow-wrap: anywhere;
 }
-.stage[data-stage="todo"] {
-  color: var(--red);
-}
-.stage[data-stage="done"] {
-  color: var(--green);
-}
-.keyword {
-  padding: 0 6px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 3px;
-  color: var(--ink-2);
-  font-size: var(--text-s);
-}
 .section-form {
   display: grid;
   gap: 14px;

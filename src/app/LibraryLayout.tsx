@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { FolderTree } from '../features/home/FolderTree';
+import { SavedLists } from '../features/lists/SavedLists';
 import { Icon, Menu, type IconName } from '../ui';
 import { href, useRoute, type Route } from './router';
 import { openShortcuts } from './ShortcutsDialog';
@@ -38,6 +39,7 @@ export function LibraryLayout({ children }: { children: ReactNode }) {
         </a>
         <ul>{links(LINKS)}</ul>
         <FolderTree />
+        <SavedLists />
         <ul>{links(SHELF)}</ul>
         <Menu
           className="library-help"

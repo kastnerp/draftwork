@@ -39,7 +39,7 @@ export function HomePage({ route }: { route: HomeRoute }) {
   const texts = useMemo(() => new Map(query ? essays?.map((e) => [e.id, docText(e.doc)]) : []), [essays, !query]);
   const found = query.trim()
     ? essays?.flatMap((essay) => {
-        const hit = search(query, essay.name, texts.get(essay.id) ?? '');
+        const hit = search(query, [essay.name, ...(essay.keywords ?? [])].join(' '), texts.get(essay.id) ?? '');
         return hit ? [{ essay, excerpt: hit.excerpt }] : [];
       })
     : null;
@@ -85,7 +85,7 @@ export function HomePage({ route }: { route: HomeRoute }) {
           <input
             className="input"
             type="search"
-            placeholder="Search names and text of all essays"
+            placeholder="Search names, keywords and text of all essays"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />

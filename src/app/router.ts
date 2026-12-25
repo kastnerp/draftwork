@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 export type Route =
   | { page: 'home'; view: 'recent' | 'starred' | 'all' }
   | { page: 'folder'; id: string }
+  | { page: 'list'; id: string }
   | { page: 'notes' }
   | { page: 'references' }
   | { page: 'trash' }
@@ -14,7 +15,8 @@ export function href(route: Route): string {
     case 'home':
       return route.view === 'recent' ? '#/' : `#/${route.view}`;
     case 'folder':
-      return `#/folder/${encodeURIComponent(route.id)}`;
+    case 'list':
+      return `#/${route.page}/${encodeURIComponent(route.id)}`;
     case 'essay':
       return `#/essay/${encodeURIComponent(route.id)}${route.blockId ? `/${encodeURIComponent(route.blockId)}` : ''}`;
     default:
@@ -32,7 +34,7 @@ export function parseRoute(hash: string): Route {
   const [page, id, blockId] = parts;
   if (page === 'starred' || page === 'all') return { page: 'home', view: page };
   if (page === 'notes' || page === 'references' || page === 'trash') return { page };
-  if (page === 'folder' && id) return { page, id };
+  if ((page === 'folder' || page === 'list') && id) return { page, id };
   if (page === 'essay' && id) return blockId ? { page, id, blockId } : { page, id };
   return { page: 'home', view: 'recent' };
 }
