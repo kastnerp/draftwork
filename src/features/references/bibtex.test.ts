@@ -77,7 +77,7 @@ describe('parseBibtex', () => {
     const { references, problems } = parseBibtex('@book{open, title={A\n@book{ok, title={B}}\n@book{none, year=2000}\n@book{bad, title={C} oops}');
     expect(references.map((r) => r.title)).toEqual(['B']);
     expect(problems).toEqual(['“open”: the closing brace is missing.', '“none”: there is no title.', '“bad”: the text near “oops” cannot be read.']);
-    expect(parseBibtex('just text')).toEqual({ references: [], problems: [] });
+    expect(parseBibtex('just text')).toEqual({ references: [], keys: [], problems: [] });
   });
 });
 

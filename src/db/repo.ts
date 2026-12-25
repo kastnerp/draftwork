@@ -17,7 +17,7 @@ export const listTrash = () =>
     .toArray()
     .then((essays) => essays.sort((a, b) => b.trashedAt! - a.trashedAt!));
 
-export async function createEssay(init: Partial<Pick<Essay, 'name' | 'folderId' | 'doc' | 'wordCount' | 'format'>> = {}): Promise<string> {
+export async function createEssay(init: Partial<Pick<Essay, 'name' | 'folderId' | 'doc' | 'wordCount' | 'format' | 'citationStyle'>> = {}): Promise<string> {
   const now = Date.now();
   return db.essays.add({
     id: newId(),

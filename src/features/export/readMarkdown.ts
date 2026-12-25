@@ -6,9 +6,11 @@ export interface ImportedText {
   /** From a leading level-one heading, or null. */
   title: string | null;
   doc: DocJSON;
+  /** The pictures in the text, as data URLs or files, by the id the text gives them. */
+  pictures: Map<string, string | File>;
 }
 
-type Mark = NonNullable<DocJSON['marks']>[number];
+export type Mark = NonNullable<DocJSON['marks']>[number];
 
 /* Blocks. HTML, tables and code have no place in the document model: their text is kept as it stands. */
 
@@ -18,18 +20,26 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
 const QUOTE = /^ {0,3}> ?/;
 const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*/;
+const PICTURE = 'draftwork-picture:';
 const blank = (line: string) => !line.trim();
 const indentOf = (line: string) => line.match(/^ */)![0].length;
 
 export function readMarkdown(text: string): ImportedText {
-  const lines = text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+  const pictures = new Map<string, string>();
+  // Taken out first: a picture can be millions of characters long.
+  const light = text.replace(/data:image\/(?:png|jpe?g|gif|webp);base64,[\w+/=]+/gi, (src) => {
+    const id = newId();
+    pictures.set(id, src);
+    return PICTURE + id;
+  });
+  const lines = light.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
   const notes = new Map<string, string>();
   const body = takeNotes(lines, notes);
   const content = readBlocks(body, notes);
   const [first] = content;
   const title = first?.type === 'heading' && first.attrs!.level === 1 ? textOf(first) : null;
   if (title) content.shift();
-  return { title, doc: { type: 'doc', content: content.length ? content : [paragraph([])] } };
+  return { title, doc: { type: 'doc', content: content.length ? content : [paragraph([])] }, pictures };
 }
 
 const textOf = (node: DocJSON): string => node.text ?? (node.content ?? []).map(textOf).join('');
@@ -126,12 +136,25 @@ function readBlocks(lines: string[], notes: Map<string, string>): DocJSON[] {
       if (/^ {0,3}(=+|-+)\s*$/.test(lines[i])) break;
       text.push(lines[i].trimStart());
     }
+    const picture = readPicture(text.join('\n').trimEnd(), notes);
+    if (picture) {
+      out.push(picture);
+      continue;
+    }
     const underline = lines[i]?.match(/^ {0,3}(=+|-+)\s*$/)?.[1];
     const content = inline(text.join('\n').trimEnd());
     if (underline) i++;
     if (content.length) out.push(underline ? { type: 'heading', attrs: { id: newId(), level: underline[0] === '=' ? 1 : 2 }, content } : paragraph(content));
   }
   return out;
+}
+
+/** A paragraph that starts with a picture held in the file itself. The rest of the paragraph is its caption. */
+function readPicture(text: string, notes: Map<string, string>): DocJSON | null {
+  const link = text.startsWith('![') ? readLink(text) : null;
+  if (!link?.source.startsWith(PICTURE)) return null;
+  const plain = (part: string) => textOf({ content: readInline(part, notes) }).trim();
+  return { type: 'image', attrs: { id: newId(), imageId: link.source.slice(PICTURE.length), alt: plain(link.label), caption: plain(text.slice(link.length).replace(/^\\?\s+/, '')) } };
 }
 
 const markerKind = (line: string) => line.match(ITEM)![2].replace(/\d+/, '1');
@@ -235,7 +258,7 @@ function tokenize(text: string, notes: Map<string, string>, links: boolean): Tok
 }
 
 /** "[label](url)", also with a title, and "![label](url)", which leaves its description. */
-function readLink(text: string): { label: string; url: string; length: number } | null {
+function readLink(text: string): { label: string; url: string; source: string; length: number } | null {
   const start = text.startsWith('![') ? 2 : text[0] === '[' ? 1 : 0;
   if (!start) return null;
   let depth = 1;
@@ -250,7 +273,7 @@ function readLink(text: string): { label: string; url: string; length: number } 
     .match(/^\(\s*(?:<([^<>\n]*)>|((?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))*))(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)/);
   if (depth || !target) return null;
   const url = (target[1] ?? target[2]).replace(/\\([!-/:-@[-`{-~])/g, '$1');
-  return { label: text.slice(start, end), url: start === 2 ? '' : url, length: end + 1 + target[0].length };
+  return { label: text.slice(start, end), url: start === 2 ? '' : url, source: url, length: end + 1 + target[0].length };
 }
 
 /** Pairs runs of "*" and "_" the way CommonMark does and marks what is between them. */
@@ -279,9 +302,13 @@ function emphasize(tokens: Token[]): void {
 
 function toNodes(tokens: Token[]): DocJSON[] {
   emphasize(tokens);
+  return joinText(tokens.map(({ node, marks, run }) => ({ node: run ? { type: 'text', text: run.char.repeat(run.count) } : node, marks })));
+}
+
+/** Nodes with their marks, where neighbouring text with the same marks is one node, as the document model wants it. */
+export function joinText(items: { node?: DocJSON; marks: Mark[] }[]): DocJSON[] {
   const nodes: DocJSON[] = [];
-  for (const { node, marks, run } of tokens) {
-    const next = run ? { type: 'text', text: run.char.repeat(run.count) } : node;
+  for (const { node: next, marks } of items) {
     if (!next || (next.type === 'text' && !next.text)) continue;
     const unique = marks.filter((m, i) => marks.findIndex((other) => other.type === m.type) === i).sort((a, b) => (a.type < b.type ? -1 : 1));
     const last = nodes[nodes.length - 1];
