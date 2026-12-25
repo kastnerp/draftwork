@@ -9,12 +9,13 @@ import './produce.css';
 
 /** Text toolbar, find and replace, and undo. Always mounted beside the editor, so they work in every step. */
 export function ProduceTools() {
-  const { editor } = useWorkspace();
+  const { editor, showText } = useWorkspace();
   const [find, setFind] = useState<{ initial: string } | null>(null);
   const [linking, setLinking] = useState(false);
   const can = useEditorState({ editor, selector: ({ editor: e }) => ({ undo: e.can().undo(), redo: e.can().redo() }) });
 
   function openFind() {
+    showText();
     const { from, to } = editor.state.selection;
     const selected = editor.state.doc.textBetween(from, to, '\n');
     setFind({ initial: selected.length <= 100 && !selected.includes('\n') ? selected : '' });

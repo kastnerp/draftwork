@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cite, p, rewrite, stateOf, t, topic } from '../../core/__tests__/helpers';
+import { cite, image, p, rewrite, stateOf, t, topic } from '../../core/__tests__/helpers';
 import { variantsOf } from '../../core/rewrites';
 import { sentenceBlocks } from '../../core/sentences';
 import { db } from '../../db/db';
+import { addImage, sweepImages } from '../../db/images';
 import * as repo from '../../db/repo';
 import { parseDoc, type DocJSON } from '../../editor/schema';
 import { createBackup, importBackup, readBackup } from './backup';
@@ -30,8 +31,11 @@ async function fill() {
     type: 'book', title: 'Rivers', authors: [{ given: 'A', family: 'B' }], year: '2001', container: '', publisher: '',
     volume: '', issue: '', pages: '', doi: '', url: 'https://a.example', accessed: '', tags: ['x'],
   });
-  const doc = stateOf(topic('t', 'Topic'), p('a', t('One.', rewrite('r', ['One.', 'Uno.'])), ' Two', cite(ref), '.')).doc.toJSON();
+  const imageId = await addImage({ src: 'data:image/png;base64,aGk=', width: 4, height: 3 });
+  const doc = stateOf(topic('t', 'Topic'), p('a', t('One.', rewrite('r', ['One.', 'Uno.'])), ' Two', cite(ref), '.'), image('g', 'A map', imageId)).doc.toJSON();
   const id = await repo.createEssay({ name: 'Essay', folderId, doc, wordCount: 2 });
+  await repo.updateEssay(id, { keywords: ['rivers'], 'format.font': 'Georgia', 'format.titlePage': true });
+  await repo.createSavedList({ name: 'Needs work', scope: 'sections', stages: ['todo'], keywords: ['rivers'] });
   const note = await repo.createNote({ title: 'Note', tags: ['x'], links: [{ essayId: id, anchorId: 'a', quote: 'One.' }, { essayId: id }] });
   await repo.createVersion(id, docOf('Before.'), 'Test', 'Named');
   await repo.createComment({ id: 'c', essayId: id, kind: 'comment', category: 'General', body: 'Hm', quote: 'Two' });
@@ -67,9 +71,29 @@ describe('reading a file', () => {
     expect(() => readBackup('nonsense')).toThrow('not a Draftwork backup');
     expect(() => readBackup('null')).toThrow('not a Draftwork backup');
     expect(() => readBackup('{"essays":[]}')).toThrow('not a Draftwork backup');
-    expect(() => readBackup('{"app":"draftwork","format":2}')).toThrow('another version');
+    expect(() => readBackup('{"app":"draftwork","format":3}')).toThrow('another version');
     const partial = await tamper((f) => delete f.notes);
     expect(() => readBackup(partial)).toThrow('notes are missing');
+  });
+
+  it('reads a backup from before there were pictures and lists', async () => {
+    const { id } = await fill();
+    const old = await tamper((f) => {
+      f.format = 1;
+      delete f.images;
+      delete f.lists;
+      delete f.essays[0].keywords;
+      delete f.essays[0].format;
+      f.essays[0].doc.content.pop();
+      f.essays[0].doc.content[0].attrs = { id: 't', color: 'blue' };
+    });
+    await clear();
+    const { records, damaged } = readBackup(old);
+    expect(damaged).toEqual([]);
+    await importBackup(records);
+    const essay = (await repo.getEssay(id))!;
+    expect(essay).not.toHaveProperty('keywords');
+    expect(essay.doc.content![0].attrs).toEqual({ id: 't', color: 'blue', summary: '', stage: null, keywords: [] });
   });
 
   it('leaves out damaged items and keeps the rest', async () => {
@@ -80,6 +104,11 @@ describe('reading a file', () => {
       ['essays', (f) => (f.essays[0].updatedAt = 1e300)],
       ['essays', (f) => (f.essays[0] = null)],
       ['essays', (f) => (f.essays[0].doc.content[1].content[2].attrs.refIds = null)],
+      ['essays', (f) => (f.essays[0].doc.content[0].attrs.stage = 'odd')],
+      ['essays', (f) => (f.essays[0].format.font = 'url(x)')],
+      ['images', (f) => (f.images[0].src = 'https://a.example/x.png')],
+      ['images', (f) => (f.images[0].src = 'data:image/svg+xml;base64,aGk=')],
+      ['lists', (f) => (f.lists[0].stages = ['odd'])],
       ['notes', (f) => (f.notes[0].links[0].quote = 5)],
       ['references', (f) => (f.references[0].authors = [{}])],
       ['comments', (f) => (f.comments[0].category = 'Odd')],
@@ -212,6 +241,22 @@ describe('importing over existing work', () => {
     await clear();
     await importBackup(readBackup(file).records);
     expect([await db.versions.count(), await db.comments.count(), await db.notes.count()]).toEqual([0, 0, 1]);
+  });
+});
+
+describe('stored pictures', () => {
+  it('go when nothing holds them any more, but not while a version still does', async () => {
+    const { id } = await fill();
+    await addImage({ src: 'data:image/png;base64,aGk=', width: 1, height: 1 }, 'unused');
+    await sweepImages();
+    expect(await db.images.count()).toBe(1);
+    await repo.createVersion(id, (await repo.getEssay(id))!.doc, 'With the picture');
+    await repo.saveEssayDoc(id, docOf('No picture.'), 2, 0);
+    await sweepImages();
+    expect(await db.images.count()).toBe(1);
+    await db.versions.clear();
+    await sweepImages();
+    expect(await db.images.count()).toBe(0);
   });
 });
 

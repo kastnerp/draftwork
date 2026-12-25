@@ -1,5 +1,6 @@
 import { useEditorState } from '@tiptap/react';
 import { Fragment } from 'react';
+import { topBlock } from '../../core/blocks';
 import { BETWEEN, caretInBlock, textblocks, type OutlineItem } from '../../core/outline';
 import { InlineContent } from '../../editor/InlineContent';
 import { addNote, saveForLater, type Passage } from '../../workspace/actions';
@@ -14,10 +15,7 @@ export function useActiveItemId(): string | null {
   const { editor } = useWorkspace();
   return useEditorState({
     editor,
-    selector: ({ editor }) => {
-      const { $head } = editor.state.selection;
-      return $head.depth ? ($head.node(1).attrs.id as string) : null;
-    },
+    selector: ({ editor }) => (topBlock(editor.state.selection)?.attrs.id as string | undefined) ?? null,
   });
 }
 
@@ -64,7 +62,7 @@ export function BlockList({ items, places, selection, selected, activeId }: Bloc
                       <InlineContent content={block.content} />
                     </Fragment>
                   ))}
-                {!item.node.textContent && <span className="empty">Empty paragraph</span>}
+                {!item.node.textContent && <span className="empty">{item.type === 'image' ? `Picture: ${item.text}` : 'Empty paragraph'}</span>}
               </span>
             </button>
           </DragRow>

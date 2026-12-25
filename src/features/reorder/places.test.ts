@@ -1,19 +1,19 @@
 import { undo } from '@tiptap/pm/history';
 import { describe, expect, it } from 'vitest';
-import { h, ids, li, lines, p, run, sentence, stateOf, topic, ul, undoAll } from '../../core/__tests__/helpers';
+import { h, ids, image, li, lines, p, run, sentence, stateOf, topic, ul, undoAll } from '../../core/__tests__/helpers';
 import { getSections } from '../../core/outline';
-import { blockPlaces, cardSections, moveOp, movingBlocks, movingSentences, sectionPlaces, type Place } from './places';
+import { blockPlaces, cardSections, moveOp, movingBlocks, movingSentences, sectionPlaces, sentencePlaces, type Place } from './places';
 
 const doc = () =>
   stateOf(p('x', 'X1.'), topic('t', 'One'), p('a', 'A1. A2.'), ul('u', li('i', p('l', 'L1.'))), p('b', 'B1.'), topic('e', 'Empty'), topic('v'), h('h', 'Title'));
-const sentencePlaces = (state = doc()) => cardSections(state.doc).flatMap((s) => [s.lead, ...s.cards.flatMap((c) => [...c.inside, c.after])]);
+const placesIn = (state = doc()) => sentencePlaces(cardSections(state.doc));
 const named = (places: Iterable<Place>, label: string) => [...places].find((x) => x.label === label)!;
 const moveSentence = (name: string, label: string) =>
-  run(doc(), moveOp(movingSentences([sentence(doc(), name)]), named(sentencePlaces(), label)));
+  run(doc(), moveOp(movingSentences([sentence(doc(), name)]), named(placesIn(), label)));
 
 describe('places for sentences', () => {
   it('lists every place once, in reading order', () => {
-    const places = sentencePlaces();
+    const places = placesIn();
     expect(places.map((x) => x.label)).toEqual([
       'New paragraph before “X1.”',
       'Before “X1.”',
@@ -56,7 +56,18 @@ describe('places for sentences', () => {
 
   it('is null when the paragraph is already first under the topic', () => {
     const state = stateOf(topic('t', 'One'), p('a', 'A1.'));
-    expect(moveOp(movingSentences([sentence(state, 'A1.')]), sentencePlaces(state)[0])(state)).toBeNull();
+    expect(moveOp(movingSentences([sentence(state, 'A1.')]), placesIn(state)[0])(state)).toBeNull();
+  });
+});
+
+describe('an essay with pictures', () => {
+  it('has places around a picture, also when nothing else is above the first topic', () => {
+    const state = stateOf(image('i', 'A map'), topic('t', 'One'), p('a', 'A1.'));
+    expect(placesIn(state)[0].label).toBe('New paragraph under “One”');
+    const places = blockPlaces(getSections(state.doc));
+    expect([...places.values()].map((x) => x.label)).toContain('After “A map”');
+    const moved = run(state, moveOp(movingBlocks(getSections(state.doc)[0].items), places.get('after:a')!));
+    expect(ids(moved)).toEqual(['t', 'a', 'i']);
   });
 });
 

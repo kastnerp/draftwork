@@ -9,7 +9,8 @@ import type { SaveState } from '../db/autosave';
 import type { CitationStyle, Essay } from '../db/types';
 import type { DocJSON } from '../editor/schema';
 
-export type LeftTool = 'outline' | 'produce' | 'rewrite' | 'reorder';
+/** The corkboard is the outline, spread out in the place of the text. */
+export type LeftTool = 'outline' | 'board' | 'produce' | 'rewrite' | 'reorder';
 export type RightTool = 'info' | 'readability' | 'notes' | 'comments' | 'references' | 'versions' | 'export' | 'settings';
 
 export interface Workspace {
@@ -36,6 +37,8 @@ export interface Workspace {
   scrollToBlock(blockId: string): void;
   /** Scrolls to a range and flashes it. */
   reveal(range: Range): void;
+  /** Leaves the corkboard, which stands where the text is. */
+  showText(): void;
   /** Dims the document around a range; null ends it. Clear it when your panel closes. */
   spotlight(range: Range | null): void;
 

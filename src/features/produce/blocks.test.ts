@@ -59,7 +59,8 @@ describe('block types', () => {
 
 it('finds block types by name, other words and without the space', () => {
   const labels = (query: string) => matchBlockTypes(query).map((t) => t.label);
-  expect(labels('')).toHaveLength(BLOCK_TYPES.length);
+  expect(labels('')).toEqual([...BLOCK_TYPES.map((t) => t.label), 'Picture']);
+  expect(labels('photo')).toEqual(['Picture']);
   expect(labels('h2')).toEqual(['Heading 2']);
   expect(labels('heading3')).toEqual(['Heading 3']);
   expect(labels('list')).toEqual(['Bulleted list', 'Numbered list']);

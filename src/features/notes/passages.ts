@@ -1,6 +1,6 @@
 import type { Node } from '@tiptap/pm/model';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
-import { findBlock } from '../../core/blocks';
+import { findBlock, insideBlock, topBlock } from '../../core/blocks';
 import { insertBlocks, insertSentences } from '../../core/moves';
 import { separateRewrites } from '../../core/rewrites';
 import type { Range } from '../../core/segment';
@@ -19,7 +19,7 @@ export function locate(doc: Node, { anchorId, quote }: NoteLink): Range | null {
   const moved = quote && blocks.flatMap((b) => b.sentences).find((s) => s.text === quote);
   if (moved) return { from: moved.from, to: moved.to };
   const block = anchorId ? findBlock(doc, anchorId) : null;
-  return block && { from: block.pos + 1, to: block.pos + block.node.nodeSize - 1 };
+  return block && insideBlock(block);
 }
 
 /**
@@ -28,12 +28,13 @@ export function locate(doc: Node, { anchorId, quote }: NoteLink): Range | null {
  */
 export function insertPassage(state: EditorState, body: Node, anchorId?: string): Transaction | null {
   const { doc, selection } = state;
-  const { parent, depth } = selection.$head;
+  const { parent } = selection.$head;
   const blocks = [...separateRewrites(doc, body).children];
   const wasInline = blocks.length === 1 && blocks[0].type.name === 'paragraph' && !!anchorId && findBlock(doc, anchorId) !== null;
   if (wasInline && parent.type.name === 'paragraph') {
     const active = sentenceAt(doc, selection.head);
     return insertSentences(state, [blocks[0].content], { blockId: parent.attrs.id, index: active ? active.index + 1 : 0 });
   }
-  return insertBlocks(state, blocks, depth ? { blockId: parent.attrs.id, side: 'after' } : null);
+  const current = topBlock(selection);
+  return insertBlocks(state, blocks, current && { blockId: current.attrs.id, side: 'after' });
 }

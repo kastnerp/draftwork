@@ -41,7 +41,7 @@ export function LeftRail() {
           key={tool}
           type="button"
           className="tab"
-          aria-current={left === tool ? 'step' : undefined}
+          aria-current={left === tool || (left === 'board' && tool === 'outline') ? 'step' : undefined}
           data-tip={`Ctrl+Alt+${key}`}
           onClick={() => setLeft(tool)}
         >

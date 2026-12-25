@@ -94,8 +94,8 @@ export interface Card {
 }
 
 export interface CardSection extends Section {
-  /** A new paragraph above the first card. */
-  lead: Place;
+  /** A new paragraph above the first card. Null when only a picture is there. */
+  lead: Place | null;
   cards: Card[];
 }
 
@@ -122,7 +122,9 @@ export function cardSections(doc: Node): CardSection[] {
             label: `New paragraph under ${topicName(section.title)}`,
             target: { topicId: section.topicId },
           }
-        : beside(blocks[0], 'before'),
+        : blocks.length
+          ? beside(blocks[0], 'before')
+          : null,
       cards: blocks.map((block, n) => {
         const next = blocks[n + 1];
         return {
@@ -135,6 +137,10 @@ export function cardSections(doc: Node): CardSection[] {
     };
   });
 }
+
+/** Every place for a sentence, in reading order. */
+export const sentencePlaces = (sections: CardSection[]): Place[] =>
+  sections.flatMap((s) => [...(s.lead ? [s.lead] : []), ...s.cards.flatMap((c) => [...c.inside, c.after])]);
 
 const textOf = (block: SentenceBlock) => block.sentences.map((s) => s.text).join(' ');
 

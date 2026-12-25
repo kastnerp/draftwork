@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Essay, EssayComment, Folder, Note, Reference, Version } from './types';
+import type { Essay, EssayComment, Folder, Note, Reference, SavedList, StoredImage, Version } from './types';
 
 export const db = new Dexie('draftwork') as Dexie & {
   essays: EntityTable<Essay, 'id'>;
@@ -8,6 +8,8 @@ export const db = new Dexie('draftwork') as Dexie & {
   versions: EntityTable<Version, 'id'>;
   comments: EntityTable<EssayComment, 'id'>;
   references: EntityTable<Reference, 'id'>;
+  images: EntityTable<StoredImage, 'id'>;
+  lists: EntityTable<SavedList, 'id'>;
 };
 
 db.version(1).stores({
@@ -18,3 +20,5 @@ db.version(1).stores({
   comments: 'id, essayId',
   references: 'id',
 });
+
+db.version(2).stores({ images: 'id', lists: 'id' });

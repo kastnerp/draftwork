@@ -48,6 +48,11 @@ const PATHS = {
   copy: 'M7 7h9.5v9.5H7zM13 7V3.5H3.5V13H7',
   thumbUp: 'M4 9h3v7.5H4zM7 9l3-5.5c1.3 0 2 .8 1.7 2.3L11.2 8h4.3l-1 7c-.2 1-.8 1.5-1.8 1.5H7',
   warning: 'M10 3.5 17.5 16.5h-15zM10 8v4M10 14.3h.01',
+  image: 'M3 4.5h14v11H3zM3.5 14l4-4.5 3 3 2.5-2.5 3.5 3.5M12.5 7.5h.01',
+  board: 'M3.5 4h5.5v5H3.5zM11 4h5.5v5H11zM3.5 11.5H9v5H3.5zM11 11.5h5.5v5H11z',
+  fullScreen: 'M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4',
+  center: 'M4 10h12M7 5h6M7 15h6',
+  list: 'M3.5 4h13l-5 6.5V16l-3-1.5v-4z',
   menu: 'M3.5 6h13M3.5 10h13M3.5 14h13',
 } as const;
 

@@ -1,7 +1,7 @@
 import { newId } from '../core/id';
 import { emptyDoc, type DocJSON } from '../editor/schema';
 import { db } from './db';
-import type { Essay, EssayComment, Folder, Note, Reference, Version } from './types';
+import type { Essay, EssayComment, Folder, Note, Reference, SavedList, Version } from './types';
 
 /* Essays */
 
@@ -17,7 +17,7 @@ export const listTrash = () =>
     .toArray()
     .then((essays) => essays.sort((a, b) => b.trashedAt! - a.trashedAt!));
 
-export async function createEssay(init: Partial<Pick<Essay, 'name' | 'folderId' | 'doc' | 'wordCount'>> = {}): Promise<string> {
+export async function createEssay(init: Partial<Pick<Essay, 'name' | 'folderId' | 'doc' | 'wordCount' | 'format'>> = {}): Promise<string> {
   const now = Date.now();
   return db.essays.add({
     id: newId(),
@@ -39,9 +39,11 @@ export async function createEssay(init: Partial<Pick<Essay, 'name' | 'folderId' 
 }
 
 /** Paths such as `goal.target`, so a change in one tab leaves the other fields as they are. */
-type Fields<K extends 'goal' | 'settings'> = { [F in keyof Essay[K] as `${K}.${F & string}`]: Essay[K][F] };
+type Fields<K extends 'goal' | 'settings' | 'format'> = {
+  [F in keyof NonNullable<Essay[K]> as `${K}.${F & string}`]: NonNullable<Essay[K]>[F];
+};
 export type EssayPatch = Partial<
-  Pick<Essay, 'name' | 'folderId' | 'status' | 'starred' | 'citationStyle'> & Fields<'goal'> & Fields<'settings'>
+  Pick<Essay, 'name' | 'folderId' | 'status' | 'starred' | 'citationStyle' | 'keywords'> & Fields<'goal'> & Fields<'settings'> & Fields<'format'>
 >;
 
 /** Changes everything about an essay except its text, which only `saveEssayDoc` writes. */
@@ -193,3 +195,10 @@ export const listReferences = () => db.references.toArray();
 export const createReference = (init: Omit<Reference, 'id'>) => db.references.add({ ...init, id: newId() });
 export const updateReference = (id: string, patch: Partial<Omit<Reference, 'id'>>) => db.references.update(id, patch);
 export const deleteReference = (id: string) => db.references.delete(id);
+
+/* Saved lists */
+
+export const listSavedLists = () => db.lists.toArray().then((all) => all.sort((a, b) => a.name.localeCompare(b.name)));
+export const createSavedList = (init: Omit<SavedList, 'id' | 'createdAt'>) => db.lists.add({ ...init, id: newId(), createdAt: Date.now() });
+export const updateSavedList = (id: string, patch: Partial<Omit<SavedList, 'id' | 'createdAt'>>) => db.lists.update(id, patch);
+export const deleteSavedList = (id: string) => db.lists.delete(id);

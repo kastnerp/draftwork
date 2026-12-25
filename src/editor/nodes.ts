@@ -2,7 +2,8 @@ import { mergeAttributes, Node } from '@tiptap/core';
 import { joinBackward, joinForward } from '@tiptap/pm/commands';
 import type { EditorState } from '@tiptap/pm/state';
 import { ReactNodeViewRenderer } from '@tiptap/react';
-import { TOPIC_COLORS } from '../core/outline';
+import { STAGES, TOPIC_COLORS } from '../core/outline';
+import { ImageView } from '../features/images/ImageView';
 import { CitationView } from '../features/references/CitationView';
 import { FootnoteView } from '../features/references/FootnoteView';
 
@@ -40,6 +41,22 @@ export const OutlineTopic = Node.create({
         parseHTML: (el) => TOPIC_COLORS.find((c) => c === el.getAttribute('data-color')) ?? 'slate',
         renderHTML: ({ color }) => ({ 'data-color': color }),
       },
+      summary: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-summary') ?? '',
+        renderHTML: ({ summary }) => (summary ? { 'data-summary': summary } : {}),
+      },
+      stage: {
+        default: null,
+        parseHTML: (el) => STAGES.find((s) => s === el.getAttribute('data-stage')) ?? null,
+        renderHTML: ({ stage }) => (stage ? { 'data-stage': stage } : {}),
+      },
+      keywords: {
+        default: [],
+        // A keyword cannot hold a comma: commas separate them wherever they are typed.
+        parseHTML: (el) => (el.getAttribute('data-keywords') ?? '').split(',').filter(Boolean),
+        renderHTML: ({ keywords }) => (keywords.length ? { 'data-keywords': keywords.join(',') } : {}),
+      },
     };
   },
   parseHTML: () => [{ tag: 'div[data-topic]' }],
@@ -50,6 +67,24 @@ export const OutlineTopic = Node.create({
     joinBackward: () => ({ state, dispatch }) => meetsTopic(state, -1) || joinBackward(state, dispatch),
     joinForward: () => ({ state, dispatch }) => meetsTopic(state, 1) || joinForward(state, dispatch),
   }),
+});
+
+/** A picture with its caption. The picture itself is in the `images` table, so saving the text does not write it again. */
+export const Image = Node.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  addAttributes() {
+    const text = (name: string, html: string) => ({
+      default: '',
+      parseHTML: (el: HTMLElement) => el.getAttribute(html) ?? '',
+      renderHTML: (attrs: Record<string, string>) => ({ [html]: attrs[name] }),
+    });
+    return { imageId: text('imageId', 'data-image-id'), caption: text('caption', 'data-caption'), alt: text('alt', 'data-alt') };
+  },
+  parseHTML: () => [{ tag: 'figure[data-image-id]' }],
+  renderHTML: ({ HTMLAttributes }) => ['figure', HTMLAttributes],
+  addNodeView: () => ReactNodeViewRenderer(ImageView),
 });
 
 export const Citation = Node.create({

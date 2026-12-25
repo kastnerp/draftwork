@@ -1,33 +1,19 @@
-import { useState, type FormEvent } from 'react';
-import { flushSync } from 'react-dom';
-import {
-  addTopic,
-  caretInBlock,
-  deleteTopic,
-  getSections,
-  renameTopic,
-  setTopicColor,
-  TOPIC_COLORS,
-  type Section,
-} from '../../core/outline';
-import { addNote, saveForLater } from '../../workspace/actions';
+import { useState } from 'react';
+import { caretInBlock, getSections, renameTopic, type Section } from '../../core/outline';
 import { useDoc, useWorkspace } from '../../workspace/context';
-import { choose, IconButton, Menu, Panel } from '../../ui';
+import { IconButton, Panel } from '../../ui';
 import { BlockList, SelectionActions, useActiveItemId } from '../reorder/BlockList';
-import { DragArea, DragRow, focusActiveRow, MoveDialog, Slot, useFollowActive } from '../reorder/drag';
+import { DragArea, DragRow, MoveDialog, Slot, useFollowActive } from '../reorder/drag';
 import { blockPlaces, movingBlocks, sectionPlaces, topicName, type Moving, type Place } from '../reorder/places';
 import { useSelection } from '../reorder/selection';
+import { movingSection, SectionDetails, TopicMenu } from './TopicMenu';
+import { NewTopic, storedView, ViewSwitch } from './views';
 import './outline.css';
-
-const movingSection = (section: Section): Moving => ({
-  kind: 'section',
-  topicId: section.topicId!,
-  label: `topic ${topicName(section.title)}`,
-});
 
 export function OutlinePanel() {
   const doc = useDoc();
   const activeId = useActiveItemId();
+  const [view, setView] = useState(storedView);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [dialog, setDialog] = useState<{ moving: Moving; places: Place[] } | null>(null);
 
@@ -69,6 +55,7 @@ export function OutlinePanel() {
           </>
         }
       >
+        <ViewSwitch view={view} onChange={setView} />
         {!topicIds.length && <p className="empty">Plan the essay in topics. Text you write under a topic is listed with it.</p>}
         <Slot place={places.get('top')!} />
         {!blank &&
@@ -88,6 +75,7 @@ export function OutlinePanel() {
                       onToggle={() => toggle(topicId)}
                       onMove={() => setDialog({ moving: movingSection(section), places: beforeSection })}
                     />
+                    {view === 'details' && <SectionDetails section={section} />}
                     <Slot place={places.get(`after:${topicId}`)!} />
                   </>
                 )}
@@ -105,25 +93,6 @@ export function OutlinePanel() {
   );
 }
 
-/** Stays focused after Enter, so a whole plan can be typed in one go. */
-function NewTopic() {
-  const ws = useWorkspace();
-  const [title, setTitle] = useState('');
-  function add(event: FormEvent) {
-    event.preventDefault();
-    const name = title.trim();
-    if (!name) return;
-    ws.apply((s) => addTopic(s, { title: name }));
-    setTitle('');
-  }
-  return (
-    <form className="outline-new" onSubmit={add}>
-      <input className="input" aria-label="New topic" placeholder="Add a topic" value={title} onChange={(e) => setTitle(e.target.value)} />
-      <IconButton type="submit" icon="plus" label="Add topic" disabled={!title.trim()} />
-    </form>
-  );
-}
-
 interface TopicRowProps {
   section: Section;
   collapsed: boolean;
@@ -136,29 +105,9 @@ function TopicRow({ section, collapsed, active, onToggle, onMove }: TopicRowProp
   const ws = useWorkspace();
   const [renaming, setRenaming] = useState(false);
   const [refocus, setRefocus] = useState(false);
-  const { title, color, items } = section;
+  const { title, items } = section;
   const topicId = section.topicId!;
   const name = topicName(title);
-  const passage = { blockIds: [topicId, ...items.map((i) => i.id)] };
-
-  function removeNow(withText: boolean) {
-    flushSync(() => ws.apply((s) => deleteTopic(s, topicId, withText)));
-    focusActiveRow();
-  }
-
-  async function remove() {
-    if (!items.length) return removeNow(false);
-    const answer = await choose({
-      title: `Delete topic ${name}?`,
-      body: 'Its text can stay in the essay, as part of the section above.',
-      confirmLabel: 'Delete topic and text',
-      otherLabel: 'Delete topic, keep text',
-      danger: true,
-    });
-    if (!answer) return;
-    if (answer === 'confirm') await ws.snapshot(`Before deleting topic ${name}`);
-    removeNow(answer === 'confirm');
-  }
 
   return (
     <DragRow id={topicId} moving={movingSection(section)} active={active}>
@@ -195,27 +144,7 @@ function TopicRow({ section, collapsed, active, onToggle, onMove }: TopicRowProp
         )}
       </h3>
       {collapsed && items.length > 0 && <span className="outline-count">{items.length}</span>}
-      <Menu
-        label={`Topic ${name}`}
-        items={[
-          { label: 'Rename', icon: 'pencil', onSelect: () => setRenaming(true) },
-          { label: 'Move to…', icon: 'arrowDown', onSelect: onMove },
-          { label: 'Add note', icon: 'note', onSelect: () => void addNote(ws, passage) },
-          { label: 'Save section for later', icon: 'save', onSelect: () => void saveForLater(ws, passage).then(focusActiveRow) },
-          'separator',
-          ...(ws.essay.settings.outlineColors
-            ? [
-                ...TOPIC_COLORS.map((c) => ({
-                  label: `Colour: ${c}`,
-                  checked: c === color,
-                  onSelect: () => void ws.apply((s) => setTopicColor(s, topicId, c)),
-                })),
-                'separator' as const,
-              ]
-            : []),
-          { label: 'Delete topic', icon: 'trash', danger: true, onSelect: remove },
-        ]}
-      />
+      <TopicMenu section={section} first={[{ label: 'Rename', icon: 'pencil', onSelect: () => setRenaming(true) }]} onMove={onMove} />
     </DragRow>
   );
 }

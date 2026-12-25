@@ -2,6 +2,7 @@ import type { ChainedCommands, Editor } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
 import { liftTarget } from '@tiptap/pm/transform';
 import type { IconName } from '../../ui';
+import { chooseImages } from '../images/files';
 
 export interface BlockType {
   label: string;
@@ -94,10 +95,23 @@ export const BLOCK_TYPES: BlockType[] = [
   },
 ];
 
+/** Not a kind of text, so it is only in the slash menu. */
+const PICTURE: BlockType = {
+  label: 'Picture',
+  icon: 'image',
+  words: 'image photo figure',
+  isActive: () => false,
+  set: (chain) =>
+    chain.command(({ editor }) => {
+      chooseImages(editor);
+      return true;
+    }),
+};
+
 export const activeBlockType = (editor: Editor): BlockType | undefined => BLOCK_TYPES.findLast((t) => t.isActive(editor));
 
 export function matchBlockTypes(query: string): BlockType[] {
   const wanted = query.toLowerCase();
-  return BLOCK_TYPES.filter((t) => `${t.label} ${t.words}`.toLowerCase().split(' ').some((w) => w.startsWith(wanted)) ||
+  return [...BLOCK_TYPES, PICTURE].filter((t) => `${t.label} ${t.words}`.toLowerCase().split(' ').some((w) => w.startsWith(wanted)) ||
     t.label.toLowerCase().replaceAll(' ', '').startsWith(wanted));
 }

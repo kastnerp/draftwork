@@ -1,0 +1,60 @@
+.image {
+  margin-inline: 0;
+  border-radius: var(--radius);
+  text-align: center;
+}
+.image img {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: 70vh;
+  margin: 0 auto;
+}
+.image.is-selected img,
+.image:focus-within img {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.image figcaption,
+.image-caption {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  color: var(--ink-2);
+  font: italic 0.875em / 1.45 var(--read);
+  text-align: center;
+}
+.image-caption {
+  field-sizing: content;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  resize: none;
+}
+.image-caption::placeholder {
+  color: var(--ink-3);
+}
+.image-more {
+  display: none;
+  align-items: end;
+  gap: 6px;
+  margin-top: 8px;
+  font: var(--text-m) / 1.45 var(--ui);
+  text-align: left;
+}
+.image-more .field {
+  flex: 1;
+}
+.image.is-selected .image-more,
+.image:focus-within .image-more {
+  display: flex;
+}
+.image-missing {
+  padding: 28px 16px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius);
+  color: var(--ink-3);
+  font: var(--text-m) / 1.45 var(--ui);
+}

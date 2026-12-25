@@ -1,12 +1,25 @@
 import type { Node } from '@tiptap/pm/model';
-import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { changed, coreTr, findBlock } from './blocks';
 import { newId } from './id';
 import { insertBlocks, moveBlocks, removeBlocks } from './moves';
-import { blockContentText } from './stats';
+import { blockContentText, countWords } from './stats';
 
 export const TOPIC_COLORS = ['slate', 'blue', 'green', 'ochre', 'red', 'violet'] as const;
 export type TopicColor = (typeof TOPIC_COLORS)[number];
+
+/** How far a section is. Null when the writer has not said. */
+export const STAGES = ['todo', 'draft', 'done'] as const;
+export type Stage = (typeof STAGES)[number];
+export const STAGE_NAMES: Record<Stage, string> = { todo: 'To do', draft: 'Draft', done: 'Done' };
+
+/** What a topic says about its section, besides the title. */
+export interface TopicInfo {
+  color: TopicColor;
+  summary: string;
+  stage: Stage | null;
+  keywords: string[];
+}
 
 export interface OutlineItem {
   id: string;
@@ -16,11 +29,10 @@ export interface OutlineItem {
   node: Node;
 }
 
-export interface Section {
+export interface Section extends TopicInfo {
   /** Null for the blocks in front of the first topic. */
   topicId: string | null;
   title: string;
-  color: TopicColor;
   pos: number;
   items: OutlineItem[];
 }
@@ -33,17 +45,22 @@ export function textblocks(node: Node): Node[] {
 /** Between the paragraphs of a list or quote when they are shown in one line. */
 export const BETWEEN = ' · ';
 
-export const plainText = (node: Node): string => textblocks(node).map(blockContentText).filter(Boolean).join(BETWEEN);
+export const plainText = (node: Node): string =>
+  node.type.name === 'image' ? node.attrs.caption || node.attrs.alt || 'Picture' : textblocks(node).map(blockContentText).filter(Boolean).join(BETWEEN);
+
+export const sectionWords = (section: Section): number =>
+  section.items.reduce((sum, { node }) => sum + textblocks(node).reduce((n, block) => n + countWords(blockContentText(block)), 0), 0);
 
 /** Sections in order. Items are the top-level blocks, so a list or a quote is one item. */
 export function getSections(doc: Node): Section[] {
   const sections: Section[] = [];
   doc.forEach((node, pos) => {
     if (node.type.name === 'outlineTopic') {
-      sections.push({ topicId: node.attrs.id, title: node.textContent, color: node.attrs.color, pos, items: [] });
+      const { id, color, summary, stage, keywords } = node.attrs;
+      sections.push({ topicId: id, title: node.textContent, color, summary, stage, keywords, pos, items: [] });
       return;
     }
-    if (!sections.length) sections.push({ topicId: null, title: '', color: 'slate', pos, items: [] });
+    if (!sections.length) sections.push({ topicId: null, title: '', color: 'slate', summary: '', stage: null, keywords: [], pos, items: [] });
     sections[sections.length - 1].items.push({ id: node.attrs.id, pos, type: node.type.name, text: plainText(node), node });
   });
   return sections;
@@ -70,9 +87,12 @@ export function renameTopic(state: EditorState, topicId: string, title: string):
   return changed(coreTr(state).replaceWith(topic.pos + 1, topic.pos + 1 + topic.node.content.size, text ? state.schema.text(text) : []));
 }
 
-export function setTopicColor(state: EditorState, topicId: string, color: TopicColor): Transaction | null {
+export function setTopic(state: EditorState, topicId: string, info: Partial<TopicInfo>): Transaction | null {
   const topic = findTopic(state.doc, topicId);
-  return topic && changed(coreTr(state).setNodeAttribute(topic.pos, 'color', color));
+  if (!topic) return null;
+  const tr = coreTr(state);
+  for (const [name, value] of Object.entries(info)) tr.setNodeAttribute(topic.pos, name, value);
+  return changed(tr);
 }
 
 const sectionIds = (section: Section) => [section.topicId!, ...section.items.map((i) => i.id)];
@@ -100,5 +120,7 @@ export function sectionAt(doc: Node, pos: number): Section | null {
 
 export function caretInBlock(state: EditorState, id: string): Transaction | null {
   const block = findBlock(state.doc, id);
-  return block && state.tr.setSelection(TextSelection.near(state.doc.resolve(block.pos + 1)));
+  if (!block) return null;
+  const { pos, node } = block;
+  return state.tr.setSelection(node.isAtom ? NodeSelection.create(state.doc, pos) : TextSelection.near(state.doc.resolve(pos + 1)));
 }

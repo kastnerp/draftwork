@@ -1,23 +1,41 @@
 import { normalizeLink } from '../../core/links';
-import { TOPIC_COLORS } from '../../core/outline';
+import { STAGES, TOPIC_COLORS } from '../../core/outline';
 import { db } from '../../db/db';
 import { createVersion } from '../../db/repo';
-import { COMMENT_CATEGORIES, type Essay, type EssayComment, type Folder, type Note, type Reference, type Version } from '../../db/types';
+import {
+  COMMENT_CATEGORIES,
+  FONT_SIZES,
+  FONTS,
+  LINE_SPACINGS,
+  PAGE_NUMBERS,
+  type Essay,
+  type EssayComment,
+  type Folder,
+  type Note,
+  type Reference,
+  type SavedList,
+  type StoredImage,
+  type Version,
+} from '../../db/types';
 import { parseDoc, type DocJSON } from '../../editor/schema';
 
-const FORMAT = 1;
+/** Format 1 had no pictures and no lists. */
+const FORMAT = 2;
+const SINCE_2 = ['images', 'lists'];
 
 /** In import order: what an item points at comes before it. */
-const TABLES = ['folders', 'essays', 'notes', 'versions', 'comments', 'references'] as const;
+const TABLES = ['folders', 'images', 'essays', 'notes', 'versions', 'comments', 'references', 'lists'] as const;
 type TableName = (typeof TABLES)[number];
 
 export interface Records {
   folders: Folder[];
+  images: StoredImage[];
   essays: Essay[];
   notes: Note[];
   versions: Version[];
   comments: EssayComment[];
   references: Reference[];
+  lists: SavedList[];
 }
 
 export const createBackup = (): Promise<string> =>
@@ -53,6 +71,8 @@ const object =
     const found = Object.entries(fields).map(([key, read]) => [key, read((value as Record<string, unknown>)[key])]);
     return Object.fromEntries(found.filter(([, v]) => v !== undefined));
   };
+/** Only a picture, never a page: SVG could hold a script. */
+const picture = when((v) => typeof v === 'string' && /^data:image\/(png|jpeg);base64,[a-z\d+/]+=*$/i.test(v));
 const link: Read = (v) => (text(v) && normalizeLink(v as string) ? v : '');
 
 /** `parseDoc` checks the structure and the marks, but not what is inside citations, which the panels rely on. */
@@ -62,13 +82,15 @@ const doc: Read = (value) => {
     if ('id' in child.attrs) id(child.attrs.id);
     if (child.type.name === 'citation') object({ refIds: listOf(id), locator: text })(child.attrs);
     if (child.type.name === 'footnote') text(child.attrs.text);
-    if (child.type.name === 'outlineTopic') oneOf(...TOPIC_COLORS)(child.attrs.color);
+    if (child.type.name === 'outlineTopic') object({ color: oneOf(...TOPIC_COLORS), summary: text, stage: orNull(oneOf(...STAGES)), keywords: listOf(text) })(child.attrs);
+    if (child.type.name === 'image') object({ imageId: text, caption: text, alt: text })(child.attrs);
   });
   return node.toJSON();
 };
 
 const READ: { [T in TableName]: Record<keyof Records[T][number], Read> } = {
   folders: { id, name: text, parentId: orNull(id), color: oneOf(...TOPIC_COLORS), createdAt: number },
+  images: { id, src: picture, width: number, height: number },
   essays: {
     id,
     name: text,
@@ -84,6 +106,17 @@ const READ: { [T in TableName]: Record<keyof Records[T][number], Read> } = {
     goal: object({ target: number, display: oneOf('both', 'progress', 'count', 'hidden') }),
     settings: object({ copySelected: flag, warnDiscard: flag, outlineColors: flag }),
     citationStyle: oneOf('apa', 'mla', 'chicago'),
+    keywords: optional(listOf(text)),
+    format: optional(
+      object({
+        font: optional(oneOf(...FONTS)),
+        size: optional(oneOf(...FONT_SIZES)),
+        spacing: optional(oneOf(...LINE_SPACINGS)),
+        titlePage: optional(flag),
+        byline: optional(text),
+        pageNumbers: optional(oneOf(...PAGE_NUMBERS)),
+      }),
+    ),
   },
   notes: {
     id,
@@ -123,11 +156,13 @@ const READ: { [T in TableName]: Record<keyof Records[T][number], Read> } = {
     accessed: text,
     tags: listOf(text),
   },
+  lists: { id, name: text, scope: oneOf('all', 'essays', 'sections'), stages: listOf(oneOf(...STAGES)), keywords: listOf(text), createdAt: number },
 };
 
 /** What to call an item in a message. */
 function labelOf(record: unknown): string {
-  const r = record as Partial<Record<'name' | 'title' | 'quote' | 'reason', unknown>> | null;
+  const r = record as Partial<Record<'name' | 'title' | 'quote' | 'reason' | 'src', unknown>> | null;
+  if (r?.src) return 'a picture';
   const name = [r?.name, r?.title, r?.quote, r?.reason].find((v) => typeof v === 'string' && v);
   return typeof name === 'string' ? `“${name.length > 40 ? `${name.slice(0, 40).trimEnd()}…` : name}”` : 'an item without a name';
 }
@@ -141,10 +176,10 @@ export function readBackup(json: string): { records: Records; damaged: string[] 
     // Reported below, like any other file that is not a backup.
   }
   if (file?.app !== 'draftwork') throw new Error('This file is not a Draftwork backup.');
-  if (file.format !== FORMAT) throw new Error('This backup was made by another version of Draftwork.');
+  if (file.format !== 1 && file.format !== FORMAT) throw new Error('This backup was made by another version of Draftwork.');
   const damaged: string[] = [];
   const tables = TABLES.map((table) => {
-    const rows = file[table];
+    const rows = file[table] ?? (file.format === 1 && SINCE_2.includes(table) ? [] : undefined);
     if (!Array.isArray(rows)) throw new Error(`The backup is incomplete: ${table} are missing.`);
     const read = object(READ[table]);
     const seen = new Set<unknown>();
@@ -229,6 +264,7 @@ export const importBackup = (records: Records, replace?: ReadonlySet<string>): P
       // Tells a tab that has this essay open that its text is no longer the stored one.
       essay.revision = local.revision + 1;
     }
+    await db.images.bulkPut(written.images);
     await db.essays.bulkPut(written.essays);
 
     const essayIds = new Set(await db.essays.toCollection().primaryKeys());
@@ -238,6 +274,7 @@ export const importBackup = (records: Records, replace?: ReadonlySet<string>): P
     await db.versions.bulkPut(written.versions);
     await db.comments.bulkPut(written.comments);
     await db.references.bulkPut(written.references);
+    await db.lists.bulkPut(written.lists);
     return { conflicts, written };
   });
 
