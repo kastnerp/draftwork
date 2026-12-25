@@ -14,11 +14,11 @@ const listed = (labels: string[]) => labels.slice(0, 5).join(', ') + (labels.len
 async function exportFile(): Promise<void> {
   const now = new Date();
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-  download(`draftwork-backup-${day}.json`, new Blob([await createBackup()], { type: 'application/json' }));
+  download(`draftwork-backup-${day}.json`, await createBackup());
 }
 
 async function importFile(file: File): Promise<void> {
-  const { records, damaged } = readBackup(await file.text());
+  const { records, damaged } = await readBackup(file);
   if (damaged.length) {
     const goOn = await confirm({
       title: 'Part of this backup cannot be read',

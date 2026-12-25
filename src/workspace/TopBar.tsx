@@ -4,8 +4,9 @@ import { href, navigate } from '../app/router';
 import { openShortcuts } from '../app/ShortcutsDialog';
 import { useThemeItems } from '../app/theme';
 import { db } from '../db/db';
+import { deleteUnusedImages } from '../db/images';
 import { trashEssay, updateEssay } from '../db/repo';
-import { retryNotes, useUnsavedNotes } from '../db/saveNote';
+import { isNoteStorageFull, retryNotes, useUnsavedNotes } from '../db/saveNote';
 import { STATUS_NAMES, type EssayStatus } from '../db/types';
 import { Button, Menu, toast, type MenuItem } from '../ui';
 import { useWorkspace } from './context';
@@ -101,22 +102,30 @@ function EssayName({ id, name }: { id: string; name: string }) {
 }
 
 function SaveIndicator() {
-  const { saveState, flush } = useWorkspace();
+  const { essay, editor, saveState, flush } = useWorkspace();
   const notes = useUnsavedNotes();
-  const failed = saveState.status === 'error' ? saveState.message : notes && 'A note could not be saved. It is tried again.';
+  const full = (saveState.status === 'error' && saveState.full) || isNoteStorageFull();
+  const advice = 'Free some disk space, or delete pictures, versions or essays that you no longer need.';
+  const failed = full ? advice : saveState.status === 'error' ? saveState.message : notes && 'A note could not be saved. It is tried again.';
+
+  async function retry() {
+    let removed = 0;
+    if (full) {
+      // The unsaved copy in localStorage must have the text of now, or it holds pictures that are gone from it.
+      await flush();
+      removed = await deleteUnusedImages(essay.id, [editor.getJSON(), ...(notes?.values() ?? [])]);
+    }
+    const [isSaved] = await Promise.all([flush(), retryNotes()]);
+    if (full && !removed && (!isSaved || isNoteStorageFull())) toast(`There are no unused pictures. ${advice}`, { tone: 'error' });
+  }
+
   return (
     <div className="save-state" role="status" data-status={failed ? 'error' : saveState.status}>
       {failed ? (
         <>
-          <span data-tip={failed}>Not saved</span>
-          <Button
-            variant="danger"
-            onClick={() => {
-              void flush();
-              void retryNotes();
-            }}
-          >
-            Try again
+          <span data-tip={failed}>{full ? 'Not saved: storage is full' : 'Not saved'}</span>
+          <Button variant="danger" onClick={retry}>
+            {full ? 'Remove unused pictures and try again' : 'Try again'}
           </Button>
         </>
       ) : saveState.status === 'saving' ? (

@@ -22,3 +22,9 @@ db.version(1).stores({
 });
 
 db.version(2).stores({ images: 'id', lists: 'id' });
+
+/** Whether a write failed because the browser has no room left. Dexie wraps that in errors of its own. */
+export function isStorageFull(error: unknown): boolean {
+  const { name, inner, failures } = (error ?? {}) as { name?: string; inner?: unknown; failures?: unknown[] };
+  return name === 'QuotaExceededError' || (inner !== undefined && isStorageFull(inner)) || !!failures?.some(isStorageFull);
+}

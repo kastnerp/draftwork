@@ -2,10 +2,11 @@ import type { Node } from '@tiptap/pm/model';
 import { newId } from '../core/id';
 import { docStats } from '../core/stats';
 import type { DocJSON } from '../editor/schema';
+import { isStorageFull } from './db';
 import { createVersion, getEssay, saveEssayDoc, updateVersion } from './repo';
 import type { Essay } from './types';
 
-export type SaveState = { status: 'saved' | 'saving' } | { status: 'error'; message: string };
+export type SaveState = { status: 'saved' | 'saving' } | { status: 'error'; message: string; full: boolean };
 
 export interface AutosaveHost {
   onState(state: SaveState): void;
@@ -67,8 +68,12 @@ export class Autosave {
   /** For tab hide: a synchronous copy first, since a closing tab may not finish an IndexedDB write. */
   flushOnHide(): void {
     if (!this.dirty) return;
-    writeDraft(this.draftKey, { revision: this.revision, doc: this.doc.toJSON() });
+    this.keepDraft();
     void this.flush();
+  }
+
+  private keepDraft(): void {
+    writeDraft(this.draftKey, { revision: this.revision, doc: this.doc.toJSON() });
   }
 
   /** The stored essay changed. Follows it when this tab has nothing unsaved; otherwise the next save finds the conflict. */
@@ -105,7 +110,9 @@ export class Autosave {
       }
     } catch (error) {
       this.failing = true;
-      this.host.onState({ status: 'error', message: error instanceof Error ? error.message : String(error) });
+      // Another tab may delete unused pictures to make room, and must find the ones in this text.
+      this.keepDraft();
+      this.host.onState({ status: 'error', message: error instanceof Error ? error.message : String(error), full: isStorageFull(error) });
       this.schedule(RETRY);
       return false;
     }

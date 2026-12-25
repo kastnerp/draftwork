@@ -1,6 +1,7 @@
 import { normalizeLink } from '../../core/links';
 import { STAGES, TOPIC_COLORS } from '../../core/outline';
 import { db } from '../../db/db';
+import { usedImages } from '../../db/images';
 import { createVersion } from '../../db/repo';
 import {
   COMMENT_CATEGORIES,
@@ -38,10 +39,23 @@ export interface Records {
   lists: SavedList[];
 }
 
-export const createBackup = (): Promise<string> =>
+/** Made in pieces, because with many pictures it is too long for one string. `readLines` relies on one row per line. */
+export const createBackup = (): Promise<Blob> =>
   db.transaction('r', db.tables, async () => {
-    const tables = await Promise.all(TABLES.map(async (name) => [name, await db.table(name).toArray()]));
-    return JSON.stringify({ app: 'draftwork', format: FORMAT, exportedAt: Date.now(), ...Object.fromEntries(tables) });
+    const used = await usedImages();
+    const parts: BlobPart[] = [JSON.stringify({ app: 'draftwork', format: FORMAT, exportedAt: Date.now() }).slice(0, -1)];
+    for (const name of TABLES) {
+      let before = '';
+      parts.push(`,\n"${name}":[\n`);
+      await db.table(name).each((row) => {
+        if (name === 'images' && !used.has(row.id)) return;
+        // A Blob for each row, which the browser may keep on disk.
+        parts.push(new Blob([before, JSON.stringify(row)]));
+        before = ',\n';
+      });
+      parts.push('\n]');
+    }
+    return new Blob([...parts, '}'], { type: 'application/json' });
   });
 
 /* Reading. A backup is a file from outside, so every field is checked and unknown ones are dropped. */
@@ -167,13 +181,41 @@ function labelOf(record: unknown): string {
   return typeof name === 'string' ? `“${name.length > 40 ? `${name.slice(0, 40).trimEnd()}…` : name}”` : 'an item without a name';
 }
 
+/** The longest string in Chrome. Other browsers allow more. */
+const LONGEST = 2 ** 29 - 24;
+
+/** Reads what `createBackup` wrote line by line, for a file that is too long for one string. */
+export async function readLines(source: Blob): Promise<Record<string, unknown>> {
+  let file: Record<string, unknown> | null = null;
+  let table = '';
+  let rows: unknown[] = [];
+  const take = (line: string) => {
+    if (!file) file = JSON.parse(`${line.slice(0, -1)}}`);
+    else if (line.startsWith('"')) [table, rows] = [line.split('"')[1], []];
+    else if (line.startsWith('{')) rows.push(JSON.parse(line.replace(/,$/, '')));
+    // Only here, so that a table is missing when the file was cut off inside it.
+    else if (line.startsWith(']')) file[table] = rows;
+  };
+  const reader = source.stream().pipeThrough(new TextDecoderStream()).getReader();
+  let rest = '';
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    const lines = read.value.split('\n');
+    lines[0] = rest + lines[0];
+    rest = lines.pop()!;
+    lines.forEach(take);
+  }
+  take(rest);
+  return file!;
+}
+
 /** Throws when the file is not a backup. Items that cannot be read are left out and listed in `damaged`. */
-export function readBackup(json: string): { records: Records; damaged: string[] } {
+export async function readBackup(source: Blob): Promise<{ records: Records; damaged: string[] }> {
   let file: Record<string, unknown> | null = null;
   try {
-    file = JSON.parse(json);
-  } catch {
-    // Reported below, like any other file that is not a backup.
+    file = source.size > LONGEST ? await readLines(source) : JSON.parse(await source.text());
+  } catch (error) {
+    // The browser could not read it. Anything else is reported below, like any other file that is not a backup.
+    if (error instanceof DOMException) throw error;
   }
   if (file?.app !== 'draftwork') throw new Error('This file is not a Draftwork backup.');
   if (file.format !== 1 && file.format !== FORMAT) throw new Error('This backup was made by another version of Draftwork.');
@@ -260,6 +302,11 @@ export const importBackup = (records: Records, replace?: ReadonlySet<string>): P
       const local = localEssays.get(essay.id);
       if (essay.folderId && !folders.has(essay.folderId)) essay.folderId = null;
       if (!local) continue;
+      // A newer text says nothing about details that its backup does not have.
+      if (essay.updatedAt > local.updatedAt) {
+        if (!essay.keywords?.length && local.keywords) essay.keywords = local.keywords;
+        if (!essay.format && local.format) essay.format = local.format;
+      }
       if (JSON.stringify(local.doc) !== JSON.stringify(essay.doc)) await createVersion(essay.id, local.doc, 'Before importing a backup');
       // Tells a tab that has this essay open that its text is no longer the stored one.
       essay.revision = local.revision + 1;

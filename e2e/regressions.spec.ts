@@ -142,6 +142,43 @@ test('a note that could not be saved is kept, shown as not saved, and saved late
   await expect(page.getByRole('button', { name: /Idea/ })).toContainText('Precious words.');
 });
 
+test('a full storage is named, and removing unused pictures makes room for the text', async ({ page }) => {
+  await newEssay(page);
+  await storedDoc(page, { type: 'doc', content: [block('paragraph', 'p', text('Text.')), { type: 'image', attrs: { id: 'g', imageId: 'picture' } }] });
+  await page.reload();
+  await expect(editor(page)).toBeFocused();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const proto = IDBObjectStore.prototype as IDBObjectStore & { real?: IDBObjectStore['put'] };
+        const { delete: remove } = proto;
+        // Only a picture that goes makes room.
+        proto.delete = function (key) {
+          if (this.name === 'images') proto.put = proto.real!;
+          return remove.call(this, key);
+        };
+        indexedDB.open('draftwork').onsuccess = (e) => {
+          const images = (e.target as IDBOpenDBRequest).result.transaction('images', 'readwrite').objectStore('images');
+          images.put({ id: 'picture', src: 'data:image/png;base64,aGk=', width: 1, height: 1 }).onsuccess = () => resolve();
+        };
+      }),
+  );
+  await breakStore(page, true);
+  await page.keyboard.type('More. ');
+  const state = page.getByRole('status').filter({ hasText: 'Not saved: storage is full' });
+  const makeRoom = page.getByRole('button', { name: 'Remove unused pictures and try again' });
+  await expect(state).toBeVisible();
+  await makeRoom.click();
+  await expect(page.getByText('There are no unused pictures.')).toBeVisible();
+  await expect(state).toBeVisible();
+
+  await editor(page).locator('figure').click();
+  await page.getByRole('button', { name: 'Remove picture' }).click();
+  await makeRoom.click();
+  await saved(page);
+  expect(JSON.stringify(await storedDoc(page))).toContain('More. Text.');
+});
+
 test('a note and an essay name follow another tab, and typing a name saves it', async ({ page, context }) => {
   await newEssay(page, 'Text.');
   await saved(page);

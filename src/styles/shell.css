@@ -297,6 +297,13 @@
   .crumbs {
     margin-left: 8px;
   }
+  .save-state {
+    line-height: 1.2;
+  }
+  .save-state .button {
+    padding: 0 6px;
+    white-space: normal;
+  }
   .crumbs a,
   .crumbs span,
   .topbar > .button {

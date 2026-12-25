@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { Blob as NodeBlob } from 'node:buffer';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cite, image, p, rewrite, stateOf, t, topic } from '../../core/__tests__/helpers';
 import { variantsOf } from '../../core/rewrites';
 import { sentenceBlocks } from '../../core/sentences';
 import { db } from '../../db/db';
-import { addImage, sweepImages } from '../../db/images';
+import { addImage, deleteUnusedImages, sweepImages } from '../../db/images';
 import * as repo from '../../db/repo';
 import { parseDoc, type DocJSON } from '../../editor/schema';
-import { createBackup, importBackup, readBackup } from './backup';
+import { createBackup, importBackup, readBackup, readLines } from './backup';
 import { createSampleEssay } from './sample';
 
 const docOf = (text: string): DocJSON => stateOf(p('a', text)).doc.toJSON();
@@ -17,9 +18,9 @@ const clear = () => Promise.all(db.tables.map((table) => table.clear()));
 const everything = () => Promise.all(db.tables.map((table) => table.toArray()));
 /** Changes the parsed backup file, as another program or a damaged disk might. */
 const tamper = async (change: (file: any) => void) => {
-  const file = JSON.parse(await createBackup());
+  const file = JSON.parse(await (await createBackup()).text());
   change(file);
-  return JSON.stringify(file);
+  return new Blob([JSON.stringify(file)]);
 };
 const wait = () => new Promise((resolve) => setTimeout(resolve, 2));
 
@@ -50,7 +51,7 @@ describe('backup round trip', () => {
     const before = await everything();
     const file = await createBackup();
     await clear();
-    const { records, damaged } = readBackup(file);
+    const { records, damaged } = await readBackup(file);
     expect(damaged).toEqual([]);
     expect((await importBackup(records)).conflicts).toEqual([]);
     expect(await everything()).toEqual(before);
@@ -59,7 +60,7 @@ describe('backup round trip', () => {
   it('changes nothing when everything is here already', async () => {
     await fill();
     const before = await everything();
-    const { conflicts, written } = await importBackup(readBackup(await createBackup()).records);
+    const { conflicts, written } = await importBackup((await readBackup(await createBackup())).records);
     expect(conflicts).toEqual([]);
     expect(Object.values(written!).flat()).toEqual([]);
     expect(await everything()).toEqual(before);
@@ -67,13 +68,26 @@ describe('backup round trip', () => {
 });
 
 describe('reading a file', () => {
+  it('gives the same line by line, and misses a table that was cut off', async () => {
+    await fill();
+    await db.notes.clear();
+    await repo.createReference({ ...(await db.references.toArray())[0], title: 'Zwei\nZeilen, “ü” 🙂' });
+    const text = await (await createBackup()).text();
+    // The Blob of jsdom has no stream.
+    const lines = (json: string) => readLines(new NodeBlob([json]) as Blob);
+    expect(await lines(text)).toEqual(JSON.parse(text));
+    expect(await lines(JSON.stringify(JSON.parse(text)))).toEqual(JSON.parse(text));
+    expect(await lines(text.slice(0, text.lastIndexOf(']')))).not.toHaveProperty('lists');
+    await expect(lines(text.slice(0, -40))).rejects.toThrow(SyntaxError);
+  });
+
   it('refuses files that are not backups', async () => {
-    expect(() => readBackup('nonsense')).toThrow('not a Draftwork backup');
-    expect(() => readBackup('null')).toThrow('not a Draftwork backup');
-    expect(() => readBackup('{"essays":[]}')).toThrow('not a Draftwork backup');
-    expect(() => readBackup('{"app":"draftwork","format":3}')).toThrow('another version');
+    await expect(readBackup(new Blob(['nonsense']))).rejects.toThrow('not a Draftwork backup');
+    await expect(readBackup(new Blob(['null']))).rejects.toThrow('not a Draftwork backup');
+    await expect(readBackup(new Blob(['{"essays":[]}']))).rejects.toThrow('not a Draftwork backup');
+    await expect(readBackup(new Blob(['{"app":"draftwork","format":3}']))).rejects.toThrow('another version');
     const partial = await tamper((f) => delete f.notes);
-    expect(() => readBackup(partial)).toThrow('notes are missing');
+    await expect(readBackup(partial)).rejects.toThrow('notes are missing');
   });
 
   it('reads a backup from before there were pictures and lists', async () => {
@@ -88,7 +102,7 @@ describe('reading a file', () => {
       f.essays[0].doc.content[0].attrs = { id: 't', color: 'blue' };
     });
     await clear();
-    const { records, damaged } = readBackup(old);
+    const { records, damaged } = await readBackup(old);
     expect(damaged).toEqual([]);
     await importBackup(records);
     const essay = (await repo.getEssay(id))!;
@@ -115,7 +129,7 @@ describe('reading a file', () => {
       ['folders', (f) => (f.folders[0].color = 'url(x)')],
     ];
     for (const [table, change] of bad) {
-      const { records, damaged } = readBackup(await tamper(change));
+      const { records, damaged } = await readBackup(await tamper(change));
       expect(damaged, String(change)).toHaveLength(1);
       expect(records[table as 'essays'], String(change)).toHaveLength(table === 'folders' ? 1 : 0);
     }
@@ -124,7 +138,7 @@ describe('reading a file', () => {
 
   it('names an item that is listed twice instead of dropping one without a word', async () => {
     await fill();
-    const { records, damaged } = readBackup(await tamper((f) => f.essays.push({ ...f.essays[0], name: 'Second copy' })));
+    const { records, damaged } = await readBackup(await tamper((f) => f.essays.push({ ...f.essays[0], name: 'Second copy' })));
     expect(records.essays.map((e) => e.name)).toEqual(['Essay']);
     expect(damaged).toEqual(['“Second copy”']);
   });
@@ -133,7 +147,7 @@ describe('reading a file', () => {
     const { id } = await fill();
     const attrs = (f: any) => f.essays[0].doc.content[1].content[0].marks[0].attrs;
     const marksAfter = async (change: (file: any) => void) => {
-      const { records, damaged } = readBackup(await tamper(change));
+      const { records, damaged } = await readBackup(await tamper(change));
       expect(damaged).toEqual([]);
       expect(parseDoc(records.essays[0].doc).textContent).toBe('TopicOne. Two.');
       return records.essays[0].doc.content![1].content![0].marks;
@@ -149,7 +163,7 @@ describe('reading a file', () => {
 
   it('drops unknown fields and unsafe addresses', async () => {
     await fill();
-    const { records } = readBackup(
+    const { records } = await readBackup(
       await tamper((f) => {
         f.references[0].url = 'javascript:alert(1)';
         f.notes[0].extra = 1;
@@ -172,18 +186,18 @@ describe('importing over existing work', () => {
     await wait();
     await repo.saveEssayDoc(id, docOf('Newer.'), 1, 0);
     await repo.updateNote(note, { title: 'Newer note' });
-    await repo.createReference({ ...readBackup(file).records.references[0], title: 'Only here' });
+    await repo.createReference({ ...(await readBackup(file)).records.references[0], title: 'Only here' });
     const before = await everything();
 
-    const asked = await importBackup(readBackup(file).records);
+    const asked = await importBackup((await readBackup(file)).records);
     expect(asked.written).toBeNull();
     expect(asked.conflicts.map((c) => c.label)).toEqual(['“Essay”', '“Newer note”']);
     expect(await everything()).toEqual(before);
 
-    await importBackup(readBackup(file).records, new Set());
+    await importBackup((await readBackup(file)).records, new Set());
     expect(await everything()).toEqual(before);
 
-    await importBackup(readBackup(file).records, new Set([`essays:${id}`]));
+    await importBackup((await readBackup(file)).records, new Set([`essays:${id}`]));
     expect(await textOf(id)).toBe('TopicOne. Two.');
     expect((await repo.getEssay(id))!.revision).toBe(2);
     const kept = (await repo.listVersions(id)).find((v) => v.reason === 'Before importing a backup')!;
@@ -196,7 +210,7 @@ describe('importing over existing work', () => {
     const file = await createBackup();
     await repo.updateEssay(id, { status: 'complete' });
     await repo.updateFolder(folderId, { name: 'Renamed' });
-    const { conflicts, written } = await importBackup(readBackup(file).records);
+    const { conflicts, written } = await importBackup((await readBackup(file)).records);
     expect(conflicts.map((c) => c.label)).toEqual(['“Renamed”', '“Essay”']);
     expect(written).toBeNull();
   });
@@ -208,9 +222,20 @@ describe('importing over existing work', () => {
     await repo.saveEssayDoc(id, docOf('Newer.'), 1, 0);
     const file = await createBackup();
     await db.essays.put(older!);
-    expect((await importBackup(readBackup(file).records)).conflicts).toEqual([]);
+    expect((await importBackup((await readBackup(file)).records)).conflicts).toEqual([]);
     expect(await textOf(id)).toBe('Newer.');
     expect((await repo.listVersions(id)).map((v) => parseDoc(v.doc).textContent)).toContain('TopicOne. Two.');
+  });
+
+  it('keeps keywords and page format that a backup with newer text does not have', async () => {
+    const { id } = await fill();
+    const backup = (change: object) =>
+      tamper((f) => Object.assign(f.essays[0], { updatedAt: f.essays[0].updatedAt + 1000, keywords: undefined, format: undefined }, change));
+    expect((await importBackup((await readBackup(await backup({}))).records)).conflicts).toEqual([]);
+    expect(await repo.getEssay(id)).toMatchObject({ keywords: ['rivers'], format: { font: 'Georgia', titlePage: true } });
+    await importBackup((await readBackup(await backup({ keywords: ['lakes'], format: { size: 14 } }))).records);
+    expect(await repo.getEssay(id)).toMatchObject({ keywords: ['lakes'] });
+    expect((await repo.getEssay(id))!.format).toEqual({ size: 14 });
   });
 
   it('does not bring back a comment that was removed from the text the writer keeps', async () => {
@@ -219,7 +244,7 @@ describe('importing over existing work', () => {
     await wait();
     await repo.saveEssayDoc(id, docOf('Newer.'), 1, 0);
     await repo.deleteComment('c');
-    await importBackup(readBackup(file).records, new Set());
+    await importBackup((await readBackup(file)).records, new Set());
     expect(await db.comments.count()).toBe(0);
   });
 
@@ -228,10 +253,10 @@ describe('importing over existing work', () => {
     const loop = await tamper((f) => (f.folders.find((x: any) => x.id === outer).parentId = folderId));
     const noFolders = await tamper((f) => (f.folders = []));
     await clear();
-    await importBackup(readBackup(loop).records);
+    await importBackup((await readBackup(loop)).records);
     expect((await repo.listFolders()).filter((f) => f.parentId === null)).toHaveLength(1);
     await clear();
-    await importBackup(readBackup(noFolders).records);
+    await importBackup((await readBackup(noFolders)).records);
     expect((await repo.getEssay(id))!.folderId).toBeNull();
   });
 
@@ -239,24 +264,60 @@ describe('importing over existing work', () => {
     await fill();
     const file = await tamper((f) => (f.essays = []));
     await clear();
-    await importBackup(readBackup(file).records);
+    await importBackup((await readBackup(file)).records);
     expect([await db.versions.count(), await db.comments.count(), await db.notes.count()]).toEqual([0, 0, 1]);
   });
 });
 
 describe('stored pictures', () => {
-  it('go when nothing holds them any more, but not while a version still does', async () => {
-    const { id } = await fill();
-    await addImage({ src: 'data:image/png;base64,aGk=', width: 1, height: 1 }, 'unused');
-    await sweepImages();
-    expect(await db.images.count()).toBe(1);
-    await repo.createVersion(id, (await repo.getEssay(id))!.doc, 'With the picture');
-    await repo.saveEssayDoc(id, docOf('No picture.'), 2, 0);
-    await sweepImages();
-    expect(await db.images.count()).toBe(1);
-    await db.versions.clear();
-    await sweepImages();
-    expect(await db.images.count()).toBe(0);
+  const src = 'data:image/png;base64,aGk=';
+  const stored = () => db.images.toCollection().primaryKeys();
+  const withPictures = (...ids: string[]) => stateOf(p('a'), ...ids.map((id) => image(id, '', id))).doc.toJSON();
+  const add = (...ids: string[]) => Promise.all(ids.map((id) => addImage({ src, width: 1, height: 1 }, id)));
+
+  it('go a day after nothing holds them any more, counted anew when they were used in between', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const after = async (hours: number) => {
+      vi.setSystemTime(Date.now() + hours * 3_600_000);
+      await sweepImages();
+      return stored();
+    };
+    await add('a');
+    const id = await repo.createEssay({ doc: withPictures('a') });
+    const version = await repo.createVersion(id, withPictures('a'), 'Test');
+    await repo.saveEssayDoc(id, docOf('Cut.'), 1, 0);
+    expect(await after(48)).toEqual(['a']);
+    await repo.deleteVersion(version);
+    expect(await after(1)).toEqual(['a']);
+    await repo.saveEssayDoc(id, withPictures('a'), 1, 1);
+    expect(await after(23)).toEqual(['a']);
+    await repo.saveEssayDoc(id, docOf('Cut again.'), 2, 2);
+    expect(await after(2)).toEqual(['a']);
+    expect(await after(23)).toEqual(['a']);
+    expect(await after(1)).toEqual([]);
+    vi.useRealTimers();
+  });
+
+  it('go with a deleted essay when only it and its versions held them, and never into a backup unused', async () => {
+    await add('own', 'old', 'shared', 'noted', 'cut');
+    const id = await repo.createEssay({ doc: withPictures('own') });
+    await repo.createVersion(id, withPictures('old', 'shared', 'noted'), 'Test');
+    await repo.createEssay({ doc: withPictures('shared') });
+    await repo.createNote({ body: withPictures('noted') });
+    await repo.deleteEssay(id);
+    expect(await stored()).toEqual(['cut', 'noted', 'shared']);
+    const { records } = await readBackup(await createBackup());
+    expect(records.images.map((i) => i.id)).toEqual(['noted', 'shared']);
+  });
+
+  it('go at once when storage is full, with the open text in place of the stored one', async () => {
+    await add('stored', 'open', 'elsewhere', 'draft', 'noted');
+    const id = await repo.createEssay({ doc: withPictures('stored') });
+    await repo.createEssay({ doc: withPictures('elsewhere') });
+    localStorage.setItem('draftwork:unsaved:x', JSON.stringify({ doc: withPictures('draft') }));
+    expect(await deleteUnusedImages(id, [withPictures('open'), { body: withPictures('noted') }])).toBe(1);
+    expect(await stored()).toEqual(['draft', 'elsewhere', 'noted', 'open']);
+    localStorage.clear();
   });
 });
 

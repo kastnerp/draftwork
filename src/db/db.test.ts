@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import type { Node } from '@tiptap/pm/model';
+import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { p, stateOf } from '../core/__tests__/helpers';
 import { parseDoc } from '../editor/schema';
 import { Autosave, recoverDraft, type SaveState } from './autosave';
-import { db } from './db';
+import { db, isStorageFull } from './db';
 import * as repo from './repo';
 import type { Essay } from './types';
 
@@ -70,10 +71,27 @@ describe('Autosave', () => {
     vi.spyOn(db.essays, 'update').mockRejectedValueOnce(new Error('Quota exceeded'));
     tab.type('Precious.');
     expect(await tab.save.flush()).toBe(false);
-    expect(tab.states.at(-1)).toEqual({ status: 'error', message: 'Quota exceeded' });
+    expect(tab.states.at(-1)).toEqual({ status: 'error', message: 'Quota exceeded', full: false });
     expect(tab.save.dirty).toBe(true);
     expect(await tab.save.flush()).toBe(true);
     expect(await textOf(essay.id)).toBe('Precious.');
+  });
+
+  it('says when storage is full, and keeps a copy where other tabs find its pictures', async () => {
+    const essay = await openEssay();
+    const tab = openTab(essay);
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('Disk full', 'QuotaExceededError');
+    });
+    tab.type('Precious.');
+    expect(await tab.save.flush()).toBe(false);
+    expect(tab.states.at(-1)).toMatchObject({ status: 'error', full: true });
+    expect(Object.values(localStorage).join()).toContain('Precious.');
+    // The way a browser says it when only the end of the transaction fails.
+    expect(isStorageFull(new Dexie.AbortError(new DOMException('', 'QuotaExceededError') as never))).toBe(true);
+    put.mockRestore();
+    expect(await tab.save.flush()).toBe(true);
+    expect(localStorage).toHaveLength(0);
   });
 
   it('keeps the losing copy as a version when two tabs edit one essay', async () => {

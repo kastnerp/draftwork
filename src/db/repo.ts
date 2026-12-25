@@ -1,6 +1,7 @@
 import { newId } from '../core/id';
 import { emptyDoc, type DocJSON } from '../editor/schema';
 import { db } from './db';
+import { imageIds, unusedImages } from './images';
 import type { Essay, EssayComment, Folder, Note, Reference, SavedList, Version } from './types';
 
 /* Essays */
@@ -81,15 +82,18 @@ export const restoreEssay = (id: string) =>
     await db.essays.update(id, { trashedAt: null, folderId: folder ? folder.id : null });
   });
 
-/** Deletes for good, with versions and comments. Notes stay and lose their link. */
+/** Deletes for good, with versions, comments and the pictures that nothing else holds. Notes stay and lose their link. */
 export const deleteEssay = (id: string) =>
-  db.transaction('rw', db.essays, db.versions, db.comments, db.notes, async () => {
-    await db.versions.where('essayId').equals(id).delete();
+  db.transaction('rw', [db.essays, db.versions, db.comments, db.notes, db.images], async () => {
+    const versions = db.versions.where('essayId').equals(id);
+    const pictures = imageIds(JSON.stringify([await db.essays.get(id), await versions.toArray()]));
+    await versions.delete();
     await db.comments.where('essayId').equals(id).delete();
     await db.notes
       .filter((n) => n.links.some((l) => l.essayId === id))
       .modify((n) => void (n.links = n.links.filter((l) => l.essayId !== id)));
     await db.essays.delete(id);
+    await db.images.bulkDelete(await unusedImages(pictures));
   });
 
 /* Folders */
