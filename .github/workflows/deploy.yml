@@ -35,3 +35,23 @@ jobs:
           path: dist
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # A new version number in package.json becomes a tag and a release.
+  release:
+    needs: deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref' | grep -qx "refs/tags/$tag"; then
+            echo "$tag is already released."
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --generate-notes
+          fi

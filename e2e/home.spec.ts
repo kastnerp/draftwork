@@ -270,3 +270,9 @@ test('the library is usable on a phone', async ({ page }) => {
   await page.getByRole('button', { name: 'All notes' }).click();
   await expect(page.getByRole('region', { name: 'All notes' })).toBeVisible();
 });
+
+test('the library shows the version', async ({ page }) => {
+  await page.goto('/#/');
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+  await expect(page.getByRole('link', { name: `Version ${version}` })).toHaveAttribute('href', new RegExp(`/tag/v${version}$`));
+});

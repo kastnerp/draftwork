@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { version } from '../../package.json';
 import { FolderTree } from '../features/home/FolderTree';
 import { SavedLists } from '../features/lists/SavedLists';
 import { Icon, Menu, type IconName } from '../ui';
@@ -47,6 +48,9 @@ export function LibraryLayout({ children }: { children: ReactNode }) {
           label="Theme and shortcuts"
           items={[...themes, 'separator', { label: 'Keyboard shortcuts', icon: 'keyboard', onSelect: openShortcuts }]}
         />
+        <a className="library-version" href={`https://github.com/kastnerp/draftwork/releases/tag/v${version}`} target="_blank" rel="noreferrer" aria-label={`Version ${version}, what is new`}>
+          v{version}
+        </a>
       </nav>
       <main className="library-main">{children}</main>
     </div>
