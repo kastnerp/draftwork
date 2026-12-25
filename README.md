@@ -37,6 +37,8 @@ Everything is in this browser's IndexedDB, in the database `draftwork`. The them
 
 Live at https://patrickkastner.me/draftwork/. Every push to `main` runs the unit tests and the build, then publishes `dist/` to GitHub Pages (`.github/workflows/deploy.yml`).
 
+The app itself contacts no other site, but the domain runs through Cloudflare, which adds its own visitor analytics script to the hosted page.
+
 The site holds no essays. Each visitor's work stays in their own browser, so the hosted version and a local one have separate libraries. The app needs `https` or `localhost`.
 
 ## Not included
