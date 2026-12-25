@@ -33,7 +33,7 @@ The ProseMirror document is the single source of truth. Every tool panel is a vi
 ## Workspace layout
 Top bar: home, folder / essay name (editable), saved indicator, export, menu.
 Left rail: Outline, Produce, Rewrite, Reorder. The tool panel sits left of the editor and is resizable; Produce hides it.
-Right rail: Info/goals, Notes, Comments, References, Versions, Export, Settings. One panel at a time.
+Right rail: Info/goals, Readability, Notes, Comments, References, Versions, Export, Settings. One panel at a time.
 
 ### Outline
 Sections come from outlineTopic blocks. Create topic, rename, delete, expand/collapse one or all, colour per section. Drag sections, drag paragraphs within and between sections. A selected item can be saved for later or get a note. Clicking an item scrolls the editor to it.
@@ -52,6 +52,10 @@ All sentences grouped by paragraph. Click a sentence to open it; the editor dims
 ### Reorder
 Sentence view: each paragraph is a card of sentences. Drag within a paragraph, to another paragraph, or between cards to make a new paragraph. Paragraph view: drag whole blocks.
 Cmd/Ctrl-click and Shift-click multi-select; Esc clears the selection or cancels a drag. An emptied paragraph is removed. Spacing between sentences stays correct after every move. Variants, comments and review marks travel with the sentence.
+
+### Readability
+A toggle highlights the text by kind: very hard sentences, hard sentences, weak wording (adverbs, passive voice, qualifiers) and wording with a simpler alternative. Off until the writer turns it on, and each kind can be hidden. The choice is kept per browser, not per essay.
+The panel shows the grade (Automated Readability Index) against a chosen target, counts per kind, and the suggestions for the active sentence: use the simpler wording, or open the sentence in Rewrite. Previous and Next go through the sentences. All checks run in the browser, for English only. Highlights are never part of the document.
 
 ### Notes and save for later
 Notes linked to this essay, or all notes. Tags, pin, delete with confirmation. A note can link to a paragraph or sentence and show its quote. Save for later removes the passage from the document and stores it as a `saved` note; it can be inserted back.

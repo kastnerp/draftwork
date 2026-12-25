@@ -13,6 +13,9 @@ const DISPLAY: Record<Essay['goal']['display'], string> = {
   hidden: 'Nothing',
 };
 
+/** Words a minute: average silent reading of English non-fiction (Brysbaert, 2019). */
+const READING_SPEED = 238;
+
 /** A whole number of words; anything else means no goal. */
 const readTarget = (field: HTMLInputElement) => Math.max(0, Math.floor(field.valueAsNumber || 0));
 
@@ -28,6 +31,7 @@ export function InfoPanel() {
         <Stat label="Characters" value={stats.characters.toLocaleString()} />
         <Stat label="Sentences" value={stats.sentences.toLocaleString()} />
         <Stat label="Paragraphs" value={stats.paragraphs.toLocaleString()} />
+        <Stat label="Reading time" value={`${Math.ceil(stats.words / READING_SPEED)} min`} />
       </dl>
       <p className="hint">Outline topics, citations and footnotes are not counted.</p>
 
