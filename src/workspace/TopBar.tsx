@@ -100,7 +100,7 @@ function EssayName({ id, name }: { id: string; name: string }) {
   );
 }
 
-function SaveIndicator() {
+export function SaveIndicator() {
   const { saveState, flush } = useWorkspace();
   const notes = useUnsavedNotes();
   const failed = saveState.status === 'error' ? saveState.message : notes && 'A note could not be saved. It is tried again.';

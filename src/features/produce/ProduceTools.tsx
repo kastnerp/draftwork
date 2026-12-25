@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { MOD } from '../../app/ShortcutsDialog';
 import { IconButton, isDialogOpen, toast } from '../../ui';
 import { useWorkspace } from '../../workspace/context';
+import { SaveIndicator } from '../../workspace/TopBar';
 import { BubbleToolbar } from './BubbleToolbar';
 import { FindBar } from './FindBar';
 import './produce.css';
@@ -49,7 +50,10 @@ export function ProduceTools() {
       {find && <FindBar request={find} onClose={() => setFind(null)} />}
       <div className="produce-bar">
         {full.on ? (
-          <IconButton icon="center" label="Keep the line in the middle" pressed={full.centred} onClick={() => full.setCentred(!full.centred)} />
+          <>
+            <SaveIndicator />
+            <IconButton icon="center" label="Keep the line in the middle" pressed={full.centred} onClick={() => full.setCentred(!full.centred)} />
+          </>
         ) : (
           <>
             <IconButton icon="undo" label="Undo" shortcut={`${MOD}+Z`} disabled={!can.undo} onClick={() => editor.commands.undo()} />

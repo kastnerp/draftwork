@@ -13,7 +13,25 @@
 .workspace[data-full] .produce-bar .icon-button:not([aria-pressed="true"]) {
   color: var(--ink-3);
 }
+/* Only a failed save is worth showing here. It can lie on top of the text. */
+.workspace[data-full] .save-state[data-status="error"] {
+  margin-right: 6px;
+  padding-left: 10px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+.workspace[data-full] .save-state:not([data-status="error"]) {
+  position: absolute;
+  clip-path: inset(50%);
+}
 /* Room for the first and the last line to reach the middle too. */
 .workspace[data-full="centred"] .sheet-text > .document {
   padding-block: 50dvh;
+}
+@media (max-width: 820px) {
+  /* The buttons would lie on the text here. */
+  .workspace[data-full] .sheet {
+    padding-bottom: 40px;
+  }
 }

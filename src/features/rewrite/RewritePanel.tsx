@@ -18,7 +18,7 @@ const EMPTY: Record<Filter, string> = {
 
 export function RewritePanel() {
   const ws = useWorkspace();
-  const { editor, essay, activate, spotlight } = ws;
+  const { editor, essay, activate, spotlight, full } = ws;
   const active = useActiveSentence();
   const [filter, setFilter] = useState<Filter>('all');
   /** A new object each time, so the same place can be asked for twice. */
@@ -31,7 +31,7 @@ export function RewritePanel() {
   const count = (f: Filter) => sentences.filter((s) => matches(f, s)).length;
   const rewritten = count('rewritten');
 
-  useEffect(() => spotlight(active), [active, spotlight]);
+  useEffect(() => spotlight(full.on ? null : active), [active, full.on, spotlight]);
   useEffect(() => () => spotlight(null), [spotlight]);
 
   const activeKey = active?.key;

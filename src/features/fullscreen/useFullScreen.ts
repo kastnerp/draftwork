@@ -20,11 +20,12 @@ export function useFullScreen(getView: () => EditorView, on: boolean, leave: () 
   const active = useRef(false);
 
   useLayoutEffect(() => {
+    const wasActive = active.current;
     active.current = on && centred;
     const view = getView();
-    // The room above and below the text has just changed.
+    // The room above and below the text has just changed. After a click on a button the text does not have the focus.
     if (active.current) centreCursor(view);
-    else if (view.hasFocus()) view.dispatch(view.state.tr.scrollIntoView());
+    else if (wasActive || view.hasFocus()) view.dispatch(view.state.tr.scrollIntoView());
   }, [getView, on, centred]);
 
   useEffect(() => {

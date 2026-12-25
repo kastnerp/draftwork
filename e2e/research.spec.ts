@@ -217,6 +217,19 @@ test('comments are made, found, resolved and outlive their text', async ({ page 
   await expect(items).toHaveCount(1);
 });
 
+test('a click into commented text does not end full screen', async ({ page }) => {
+  await newEssay(page, 'One bright day.');
+  await openPanel(page, 'Comments');
+  await select(page, 4, 6);
+  await panel(page, 'Comments').getByRole('button', { name: 'Needs work' }).click();
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  await editor(page).locator('[data-comment]').click();
+  await page.keyboard.type('er');
+  await expect(editor(page)).toHaveText(/er/);
+  await expect(page.getByRole('button', { name: 'Leave full screen' })).toBeVisible();
+  await expect(panel(page, 'Comments')).toBeHidden();
+});
+
 test('a Markdown file opens as a new essay', async ({ page }) => {
   await newEssay(page, 'Old.');
   await openPanel(page, 'Export');

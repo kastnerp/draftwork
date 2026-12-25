@@ -315,7 +315,8 @@ function useWorkspaceShortcuts(ws: Workspace): void {
           ws.editor.commands.focus();
         });
       }
-      if (event.shiftKey && !event.ctrlKey && !event.metaKey && ['KeyL', 'KeyN', 'KeyM'].includes(code)) {
+      // The corkboard hides the sentence that these are about.
+      if (ws.left !== 'board' && event.shiftKey && !event.ctrlKey && !event.metaKey && ['KeyL', 'KeyN', 'KeyM'].includes(code)) {
         const { doc, selection } = ws.editor.state;
         const sentence = sentenceAt(doc, selection.head);
         if (!sentence) return;
