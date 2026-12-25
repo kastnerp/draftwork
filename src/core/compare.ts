@@ -1,4 +1,5 @@
 import type { Node } from '@tiptap/pm/model';
+import { countWords } from './stats';
 
 /** A word or a sign, with the space before it. Citations, notes and pictures are one token each. */
 export interface Token {
@@ -34,8 +35,8 @@ export interface Comparison {
 
 const BREAK = '\n';
 /**
- * shortcut: beyond this many differences in one passage, all of it counts as replaced; a diff in linear memory would
- * lift that. Passages end at every paragraph that is in both texts, so only a text pasted over in full comes near.
+ * shortcut: beyond this many differences in one passage, only the paragraph that is in both texts is compared word by
+ * word, and the new and deleted ones after it count as replaced; a diff in linear memory would lift that.
  */
 const LIMIT = 2000;
 
@@ -136,13 +137,29 @@ function diff<T extends { key: string }>(a: T[], b: T[]): Step<T>[] {
 }
 
 const words = (tokens: Token[]) => tokens.filter((t) => t.isWord).length;
-const isBreak = (token: Token) => token.key.endsWith(BREAK);
+const isBreak = (token: Token) => token.key === BREAK;
 
-/** The tokens of `block`. Unless most of its words are in `others`, they are made to match nothing: it is another paragraph, not a part of one. */
-function alone(block: Block, others: Set<string>, side: string): Token[] {
+/** Whether most words of `block` are not in `others`: then it is another paragraph, not a part of one. */
+function isAlone(block: Block, others: Set<string>): boolean {
   const own = block.tokens.filter((t) => t.isWord || (t.node && !isBreak(t)));
-  if (own.filter((t) => others.has(t.key)).length * 2 > own.length) return block.tokens;
-  return block.tokens.map((t) => ({ ...t, key: `${side}${t.key}` }));
+  return own.filter((t) => others.has(t.key)).length * 2 <= own.length;
+}
+
+/** Adds the blocks of one text that were left out of the comparison, each whole and at its place. */
+function putBack(steps: Step[], blocks: Block[], out: Set<Block>, change: 'added' | 'removed'): Step[] {
+  const all: Step[] = [];
+  let next = 0;
+  for (const block of blocks) {
+    if (out.has(block)) {
+      all.push(...block.tokens.map((item) => ({ change, item })));
+      continue;
+    }
+    for (let left = block.tokens.length; left > 0; next++) {
+      all.push(steps[next]);
+      if (steps[next].change === 'same' || steps[next].change === change) left--;
+    }
+  }
+  return [...all, ...steps.slice(next)];
 }
 
 /** Of the equally short ways, the one a reader would choose: words stay in their paragraph, and paragraphs come and go whole. */
@@ -213,13 +230,14 @@ export function compareDocs(before: Node, after: Node): Comparison {
   // Which block became which: the same id, or the same words if the text was pasted in again.
   const byId = new Map(old.map((block) => [block.id, block]));
   const kept = new Set(now.map((block) => block.id));
-  const byText = new Map(old.filter((block) => !kept.has(block.id) && block.tokens.length > 1).map((block) => [block.text, block]));
+  const byText = new Map<string, Block[]>();
+  for (const block of old) {
+    if (!kept.has(block.id) && block.tokens.length > 1) byText.set(block.text, [...(byText.get(block.text) ?? []), block]);
+  }
   const pairs = new Map<Block, Block>();
   for (const block of now) {
-    const same = byId.get(block.id) ?? byText.get(block.text);
-    if (!same) continue;
-    pairs.set(block, same);
-    byText.delete(same.text);
+    const same = byId.get(block.id) ?? byText.get(block.text)?.shift();
+    if (same) pairs.set(block, same);
   }
 
   const place = new Map([...pairs].map(([block, was]) => [was, { key: block.id, block }]));
@@ -243,12 +261,16 @@ export function compareDocs(before: Node, after: Node): Comparison {
   for (const passage of passages.values()) {
     const keys = (blocks: Block[]) => new Set(blocks.flatMap((block) => block.tokens.map((t) => t.key)));
     const [oldKeys, nowKeys] = [keys(passage.old), keys(passage.now)];
-    const items = settle(
-      diff(
-        passage.old.flatMap((block) => (place.has(block) ? block.tokens : alone(block, nowKeys, '-'))),
-        passage.now.flatMap((block) => (pairs.has(block) ? block.tokens : alone(block, oldKeys, '+'))),
-      ),
-    );
+    const [gone, fresh] = [passage.old.filter((block) => !place.has(block)), passage.now.filter((block) => !pairs.has(block))];
+    // Left out of the comparison, where their words would only use up the limit.
+    let out = new Set([...gone.filter((block) => isAlone(block, nowKeys)), ...fresh.filter((block) => isAlone(block, oldKeys))]);
+    const rest = (blocks: Block[]) => blocks.flatMap((block) => (out.has(block) ? [] : block.tokens));
+    let steps = diff(rest(passage.old), rest(passage.now));
+    if (steps.filter(({ change }) => change !== 'same').length > LIMIT) {
+      out = new Set([...gone, ...fresh]);
+      steps = diff(rest(passage.old), rest(passage.now));
+    }
+    const items = settle(putBack(putBack(steps, passage.old, out, 'removed'), passage.now, out, 'added'));
     for (let from = 0; from < items.length; ) {
       let to = from + 1;
       while (to < items.length && !isBreak(items[to].item)) to++;
@@ -258,6 +280,10 @@ export function compareDocs(before: Node, after: Node): Comparison {
       from = to;
     }
   }
-  const count = (change: Change) => rows.reduce((sum, row) => sum + row.parts.reduce((n, part) => n + (part.change === change ? words(part.tokens) : 0), 0), 0);
+  // The first word of a paragraph has no space before it, but can now stand behind words that were removed.
+  const firsts = new Set([...old, ...now].map((block) => block.tokens[1]));
+  const text = (part: Part) => part.tokens.map((t) => (firsts.has(t) ? ' ' : '') + t.text).join('');
+  const parts = rows.flatMap((row) => (row.type === 'outlineTopic' ? [] : row.parts));
+  const count = (change: Change) => parts.reduce((sum, part) => sum + (part.change === change ? countWords(text(part)) : 0), 0);
   return { rows, added: count('added'), removed: count('removed'), moved: rows.filter((row) => row.moved).length };
 }

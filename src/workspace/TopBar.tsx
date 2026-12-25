@@ -101,7 +101,7 @@ function EssayName({ id, name }: { id: string; name: string }) {
   );
 }
 
-function SaveIndicator() {
+export function SaveIndicator() {
   const { essay, editor, saveState, flush } = useWorkspace();
   const notes = useUnsavedNotes();
   const full = (saveState.status === 'error' && saveState.full) || isNoteStorageFull();

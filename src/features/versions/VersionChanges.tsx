@@ -19,12 +19,12 @@ export function VersionChanges({ before, after }: { before: Node; after: Node })
     groups[groups.length - 1].rows.push(row);
   }
 
-  if (!rows.some(changed)) return <p>The words are the same as in your text now. Changes to styles, statuses and colours are not compared.</p>;
+  if (!rows.some(changed)) return <p>The words are the same as in your text now. Changes to summaries, keywords, styles, statuses and colours are not compared.</p>;
   return (
     <>
       <p>
         <strong>{plural(added, 'word')} added</strong>, <strong>{removed} removed</strong>
-        {moved > 0 && `, ${plural(moved, 'paragraph')} moved`}. <span className="hint">Changes to styles, statuses and colours are not shown.</span>
+        {moved > 0 && `, ${plural(moved, 'paragraph')} moved`}. <span className="hint">Changes to summaries, keywords, styles, statuses and colours are not shown.</span>
       </p>
       <div className="versions-preview changes" role="document" aria-label="Changes since this version" tabIndex={0}>
         {groups.map(({ same, rows }, i) =>

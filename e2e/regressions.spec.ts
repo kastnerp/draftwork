@@ -179,6 +179,20 @@ test('a full storage is named, and removing unused pictures makes room for the t
   expect(JSON.stringify(await storedDoc(page))).toContain('More. Text.');
 });
 
+test('a failed save is shown in full screen too', async ({ page }) => {
+  await newEssay(page, 'Safe.');
+  await saved(page);
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  await breakStore(page, true);
+  await page.keyboard.type(' At risk.');
+  await expect(page.getByRole('status').filter({ hasText: 'Not saved' })).toBeVisible();
+  await breakStore(page, false);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
 test('a note and an essay name follow another tab, and typing a name saves it', async ({ page, context }) => {
   await newEssay(page, 'Text.');
   await saved(page);

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { editor, newEssay, saved, typeText } from './helpers';
+import { editor, newEssay, saved, storedDoc, typeText } from './helpers';
 
 test.beforeEach(({ page }) => {
   page.on('pageerror', (error) => {
@@ -249,4 +249,41 @@ test('full screen shows only the text, and can keep the line in the middle', asy
   await expect(page.getByRole('button', { name: 'Keep the line in the middle' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('navigation', { name: 'Essay tools' })).toBeVisible();
+});
+
+test('leaving full screen by its button keeps the line in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await newEssay(page);
+  const words = 'Rivers carry the cold water of spring down to the sea. '.repeat(8);
+  await storedDoc(page, { type: 'doc', content: Array.from({ length: 40 }, (_, i) => ({ type: 'paragraph', attrs: { id: `p${i}` }, content: [{ type: 'text', text: words }] })) });
+  await page.reload();
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  await page.getByRole('button', { name: 'Keep the line in the middle' }).click();
+  await editor(page).locator('p').nth(30).click();
+  await page.getByRole('button', { name: 'Leave full screen' }).click();
+  await expect(page.getByRole('region', { name: 'Outline' })).toBeVisible();
+  const line = await page.evaluate(() => getSelection()!.getRangeAt(0).getBoundingClientRect().top / innerHeight);
+  expect(line).toBeGreaterThan(0);
+  expect(line).toBeLessThan(1);
+});
+
+test('full screen from Rewrite dims nothing', async ({ page }) => {
+  await newEssay(page, 'First here. Second here.');
+  await page.keyboard.press('Control+Alt+w');
+  await expect(editor(page)).toHaveClass(/is-dimmed/);
+  await page.keyboard.press('Control+Alt+f');
+  await expect(editor(page)).not.toHaveClass(/is-dimmed/);
+  await page.keyboard.type(' Third here.');
+  await expect(editor(page)).not.toHaveClass(/is-dimmed/);
+  await page.keyboard.press('Control+Alt+f');
+  await expect(editor(page)).toHaveClass(/is-dimmed/);
+});
+
+test('the full screen buttons do not cover the text on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await newEssay(page, 'Text.');
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  const text = (await page.locator('.sheet-text').boundingBox())!;
+  const button = (await page.getByRole('button', { name: 'Leave full screen' }).boundingBox())!;
+  expect(text.y + text.height).toBeLessThanOrEqual(button.y);
 });

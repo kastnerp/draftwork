@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compareDocs, type Row } from '../compare';
+import { docStats } from '../stats';
 import { bold, cite, image, li, note, p, random, stateOf, t, topic, ul } from './helpers';
 
 const doc = (...content: Parameters<typeof stateOf>) => stateOf(...content).doc;
@@ -64,6 +65,36 @@ describe('compareDocs', () => {
   it('knows a text that was pasted in again', () => {
     const before = doc(p('a', 'First here.'), p('b', 'Second one is here.'), p('c', 'Third here.'));
     expect(rows(before, doc(p('x', 'First here.'), p('y', 'Second one is there.'), p('z', 'Third here.')))).toEqual(['{First here.}', '{Second one is}-{ here}+{ there}{.}', '{Third here.}']);
+  });
+
+  it('pairs equal paragraphs in order when a text was pasted in again', () => {
+    const text = ['One here.', '***', 'Two here.', '***', 'Three here.', '***', 'Four here.'];
+    const [before, after] = ['a', 'b'].map((id) => doc(...text.map((words, i) => p(`${id}${i}`, words))));
+    expect(rows(before, after)).toEqual(text.map((words) => `{${words}}`));
+    expect(compareDocs(before, after)).toMatchObject({ added: 0, removed: 0, moved: 0 });
+  });
+
+  it('counts words like the word count', () => {
+    for (const text of ['he/she and/or', 'see https://example.com/a/b', '10:30', 'AT&T', 'a@b.com', 'one—two', 'one--two', "it's 3.5 well-known"]) {
+      const added = compareDocs(doc(p('a', 'Start.')), doc(p('a', 'Start.'), p('b', text))).added;
+      expect(added, text).toBe(docStats(doc(p('b', text))).words);
+    }
+    // "many" begins the paragraph now, so nothing stands before it.
+    expect(compareDocs(doc(p('a', 'In fact many rivers are cold.')), doc(p('a', 'many streams flow.')))).toMatchObject({ added: 3, removed: 6 });
+  });
+
+  it('finds one changed word however much was written after it', () => {
+    const { pick } = random(1);
+    const text = (vocabulary: string[], count: number) => Array.from({ length: count }, () => pick(vocabulary)).join(' ');
+    const [river, town] = ['the of and in river water cold stone', 'the of and in street house people light'].map((list) => list.split(' '));
+    // New paragraphs that share few words with the first, and ones that share most.
+    for (const vocabulary of [town, river]) {
+      const start = text(river, 120);
+      const more = Array.from({ length: 30 }, (_, i) => p(`n${i}`, text(vocabulary, 100)));
+      const [before, after] = [doc(p('a', `${start} old ${start}`)), doc(p('a', `${start} new ${start}`), ...more)];
+      expect(compareDocs(before, after)).toMatchObject({ added: 3001, removed: 1 });
+      expect(compareDocs(after, before)).toMatchObject({ added: 1, removed: 3001 });
+    }
   });
 
   it('holds both texts, whatever was changed', () => {

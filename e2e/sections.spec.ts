@@ -62,6 +62,18 @@ test('a card on the corkboard is written on, and moving it moves its text', asyn
   await expect(outline(page).getByText('maps', { exact: true })).toBeVisible();
 });
 
+test('the sentence shortcuts leave the text behind the corkboard alone', async ({ page }) => {
+  await plan(page);
+  await outline(page).getByRole('button', { name: 'Corkboard' }).click();
+  await board(page).getByRole('textbox', { name: 'Title of “Rivers”' }).click();
+  for (const key of ['m', 'n', 'l']) await page.keyboard.press(`Alt+Shift+${key}`);
+  await page.keyboard.press('Control+Alt+e');
+  await expect(editor(page)).toBeFocused();
+  await expect(editor(page).locator('[data-review]')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Notes' })).toHaveCount(0);
+  expect((await lines(page)).filter(Boolean)).toEqual(['Rivers', 'About rivers here.', 'Lakes', 'About lakes here.']);
+});
+
 test('section details are edited in the outline, and undone', async ({ page }) => {
   await plan(page);
   const details = outline(page).getByRole('button', { name: /Edit details of “Lakes”/ });
