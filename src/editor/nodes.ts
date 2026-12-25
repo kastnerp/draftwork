@@ -76,10 +76,10 @@ export const OutlineTopic = Node.create({
   renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-topic': '' }), 0],
   // The browser would delete by itself for these two. With a selection, Shift+Delete cuts on Windows.
   addKeyboardShortcuts() {
-    const joinNext = () =>
-      this.editor.state.selection.empty &&
-      this.editor.commands.first(({ commands }) => [() => commands.deleteCurrentNode(), () => commands.joinForward(), () => commands.selectNodeForward()]);
-    return { 'Shift-Delete': joinNext, ...(isMacOS() && { 'Ctrl-k': joinNext }) };
+    const { editor } = this;
+    const asDelete = () =>
+      editor.state.selection.empty && !!editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, new KeyboardEvent('keydown', { key: 'Delete' })));
+    return { 'Shift-Delete': asDelete, ...(isMacOS() && { 'Ctrl-k': asDelete }) };
   },
   // Every deleting key ends in these. A topic holds plain text only, so text that joined it would lose its
   // variants, comments and footnotes, and would no longer be exported.

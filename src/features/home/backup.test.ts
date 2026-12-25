@@ -236,6 +236,10 @@ describe('importing over existing work', () => {
     // The same file again: both texts have the same date now.
     expect((await importBackup((await readBackup(await backup({ updatedAt: (await repo.getEssay(id))!.updatedAt }))).records)).conflicts).toEqual([]);
     expect(await repo.getEssay(id)).toMatchObject({ keywords: ['rivers'] });
+    // The order of the fields says nothing.
+    await db.essays.update(id, { format: { titlePage: true, font: 'Georgia' } });
+    const partly = await backup({ updatedAt: (await repo.getEssay(id))!.updatedAt, format: { titlePage: true, font: 'Georgia' } });
+    expect((await importBackup((await readBackup(partly)).records)).conflicts).toEqual([]);
     await importBackup((await readBackup(await backup({ keywords: ['lakes'], format: { size: 14 } }))).records);
     expect(await repo.getEssay(id)).toMatchObject({ keywords: ['lakes'] });
     expect((await repo.getEssay(id))!.format).toEqual({ size: 14 });

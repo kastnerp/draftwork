@@ -100,6 +100,33 @@ describe('Autosave', () => {
     localStorage.clear();
   });
 
+  it('keeps the text of two tabs apart when both go on from one draft', async () => {
+    const essay = await openEssay();
+    const a = openTab(essay);
+    const update = vi.spyOn(db.essays, 'update').mockRejectedValue(new Error('Broken'));
+    a.type('From A.');
+    await a.save.flush();
+    const { key, doc } = (await recoverDraft(essay))!;
+    const b = new Autosave(essay, parseDoc(doc), { onState() {}, load: (e) => parseDoc(e.doc), onConflict() {} }, key);
+    b.changed(docOf('From B.'));
+    await b.flush();
+    b.leave();
+    await a.save.flush();
+    update.mockRestore();
+    expect(await a.save.flush()).toBe(true);
+    expect(Object.values(localStorage).join()).toContain('From B.');
+    localStorage.clear();
+  });
+
+  it('promises no copy of an essay that is gone', async () => {
+    const essay = await openEssay();
+    const tab = openTab(essay);
+    await repo.deleteEssay(essay.id);
+    tab.type('Orphan.');
+    await tab.save.flush();
+    expect(tab.save.hasDraft).toBe(false);
+  });
+
   it('says when storage is full, and keeps a copy where other tabs find its pictures', async () => {
     const essay = await openEssay();
     const tab = openTab(essay);

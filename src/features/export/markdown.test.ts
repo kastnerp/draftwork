@@ -184,6 +184,19 @@ describe('readMarkdown', () => {
     });
   });
 
+  it('can leave out an address that stands alone, and keeps the lines around definitions apart', () => {
+    const long = A + 'A'.repeat(1000);
+    for (const text of [`One.\n\n${long}`, `- ${long}\n- b`, `# ${long}`, `x **${long}** y`, `[${long}](https://a.b)`]) expect(pictured(text).unread, text).toBe(1);
+    expect(pictured(`One.\n\n[a]: ${A}\nTwo ![][a]`).lines).toEqual(['paragraph: One.', 'paragraph: Two', `${A}||`]);
+    expect(pictured(`> \`\`\`\n> [y]: ${A}\n> \`\`\``)).toEqual({ lines: [`paragraph: [y]: ${A}`], unread: 0 });
+  });
+
+  it('reads drawings with apostrophes, and tags with a stray quote', () => {
+    const drawing = "data:image/svg+xml,%3Csvg xmlns='http://a.b' width='8'%3E";
+    const encoded = drawing.replaceAll(' ', '%20');
+    expect(pictured(`<img src="${drawing}" alt="c">\n\n![d](${encoded})\n\n<img alt=it's src="${A}">`).lines).toEqual([`${drawing}|c|`, `${encoded}|d|`, `${A}||`]);
+  });
+
   it('takes the title from a heading that a picture stands above or in', () => {
     for (const text of [`![a](${A})\n\n# Title\n\nText.`, `# ![a](${A}) Title\n\nText.`]) {
       expect(readMarkdown(text).title).toBe('Title');

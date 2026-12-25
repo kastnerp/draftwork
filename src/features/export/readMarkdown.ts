@@ -21,14 +21,18 @@ const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
 const QUOTE = /^ {0,3}> ?/;
 const QUOTES = /^(?: {0,3}> ?)+/;
 const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*/;
-/** A picture inside the text. Not every one is in base64: drawings are often written out. */
-const DATA = /data:image\/(?:[\w.+;=-]+;base64,[\w+/=]+|(?![\w.+;=-]*;base64,)[\w.+;=-]+,(?:[^\s"'`()<>[\]\\]|\([^\s"'`()<>[\]\\]*\))+)/gi;
+/** A picture inside the text. Not every one is in base64: drawings are often written out, up to the sign that closes them. */
+const WRITTEN = 'data:image/(?![\\w.+;=-]*;base64,)[\\w.+;=-]+,';
+const UNTIL = (stop: string) => `(?:[^\\s"\`()<>[\\]\\\\${stop}]|\\([^\\s"\`()<>[\\]\\\\${stop}]*\\))+`;
+const DATA = new RegExp(`data:image/[\\w.+;=-]+;base64,[\\w+/=]+|"${WRITTEN}[^"<>\\\\\\n]+|[(<]${WRITTEN}${UNTIL('')}|${WRITTEN}${UNTIL("'")}`, 'gi');
 /** Stands for a data address while the text is read. */
 const PICTURE = 'draftwork-picture:([\\da-f-]{36})';
 /** "[image1]: <data:...>" at the end of the file, which "![][image1]" in the text refers to. */
 const NAMED_PICTURE = new RegExp(`^ {0,3}\\[(?!\\^)([^\\]]+)\\]:\\s*<?${PICTURE}>?(?:\\s+["'(].*)?\\s*$`);
-/** A ">" inside quotes does not end it. */
-const HTML_PICTURE = /^<img\s(?:"[^"]*"|'[^']*'|[^>"'])*>/i;
+/** A ">" inside quotes does not end it, unless a quote is left open. */
+const HTML_PICTURES = [/^<img\s(?:"[^"]*"|'[^']*'|[^>"'])*>/i, new RegExp(`^<img\\s[^>]*${PICTURE}[^>]*>`, 'i')];
+const htmlPicture = (text: string) =>
+  /^<img\s/i.test(text) && text.includes('draftwork-picture:') ? (HTML_PICTURES.map((form) => text.match(form)).find((hit) => hit?.[0].match(PICTURE)) ?? null) : null;
 /** In code an address is text, however long. */
 const inCode = (code: string) => code.replaceAll('draftwork-picture:', 'draftwork-address:');
 /** Longer addresses outside of code are pictures that could not be placed, not something to read. */
@@ -41,10 +45,11 @@ const indentOf = (line: string) => line.match(/^ */)![0].length;
 export function readMarkdown(text: string): ImportedText {
   const pictures = new Map<string, string>();
   // Taken out first: a picture can be millions of characters long.
-  const light = text.replace(DATA, (src) => {
+  const light = text.replace(DATA, (hit) => {
     const id = newId();
+    const src = hit.replace(/^["(<]/, '');
     pictures.set(id, src);
-    return `draftwork-picture:${id}`;
+    return `${hit.slice(0, hit.length - src.length)}draftwork-picture:${id}`;
   });
   const lines = light.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
   const notes = new Map<string, string>();
@@ -55,10 +60,11 @@ export function readMarkdown(text: string): ImportedText {
     if (src === undefined) return all;
     if (kind === 'picture' && src.length > READABLE) return '';
     shown.add(id);
-    return src;
+    return JSON.stringify(src).slice(1, -1);
   });
   for (const id of shown) pictures.delete(id);
-  const content: DocJSON[] = JSON.parse(json);
+  // Where an address was taken out, an empty text may be left, which the document cannot hold.
+  const content: DocJSON[] = joinTexts(JSON.parse(json, (key, value) => (key === 'content' ? joinTexts(value) : value)));
   // A picture may stand above the title, or at the start of it.
   const at = content.findIndex((node) => node.type !== 'image');
   const title = content[at]?.type === 'heading' && content[at].attrs!.level === 1 ? textOf(content[at]) : null;
@@ -66,6 +72,7 @@ export function readMarkdown(text: string): ImportedText {
   return { title, doc: { type: 'doc', content: content.length ? content : [paragraph([])] }, pictures };
 }
 
+const joinTexts = (nodes: DocJSON[]) => joinText(nodes.map((node) => ({ node, marks: node.marks ?? [] })));
 const textOf = (node: DocJSON): string => node.text ?? node.attrs?.alt ?? (node.content ?? []).map(textOf).join('');
 const paragraph = (content: DocJSON[]): DocJSON => ({ type: 'paragraph', attrs: { id: newId() }, content });
 
@@ -79,11 +86,11 @@ function takeNotes(lines: string[], notes: Map<string, string>): string[] {
   const texts: [string, string][] = [];
   let fenced = false;
   for (let i = 0; i < lines.length; i++) {
-    if (FENCE.test(lines[i])) fenced = !fenced;
     const plain = (at: number) => (lines[at] ?? '').replace(QUOTES, '');
+    if (FENCE.test(plain(i))) fenced = !fenced;
     let picture = !fenced && plain(i).match(NAMED_PICTURE);
     // The address may stand on the next line.
-    if (!fenced && !picture && (picture = `${plain(i)} ${plain(i + 1)}`.match(NAMED_PICTURE))) i++;
+    if (!fenced && !picture && /\]:\s*$/.test(plain(i)) && (picture = `${plain(i)} ${plain(i + 1)}`.match(NAMED_PICTURE))) i++;
     if (picture) {
       const name = pictureName(picture[1]);
       if (!notes.has(name)) notes.set(name, picture[2]);
@@ -269,7 +276,7 @@ function tokenize(text: string, notes: Map<string, string>, links: boolean): Tok
     else if ((hit = rest.match(/^\[\^([^\]\s]+)\]/)) && notes.has(hit[1])) tokens.push({ node: { type: 'footnote', attrs: { text: notes.get(hit[1]) } }, marks: [] });
     else if (links && (hit = rest.match(/^<([a-z][a-z0-9+.-]*:[^\s<>]*|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/i)) && normalizeLink(hit[1])) {
       tokens.push({ node: { type: 'text', text: hit[1] }, marks: [{ type: 'link', attrs: { href: normalizeLink(hit[1]) } }] });
-    } else if ((hit = rest.match(HTML_PICTURE)) && (picture = hit[0].match(PICTURE)?.[1])) addPicture(picture, hit[0].match(/\salt\s*=\s*(["'])(.*?)\1/is)?.[2]);
+    } else if ((hit = htmlPicture(rest)) && (picture = hit[0].match(PICTURE)?.[1])) addPicture(picture, hit[0].match(/\salt\s*=\s*(["'])(.*?)\1/is)?.[2]);
     else if ((hit = rest.match(/^<u>/i)) && /<\/u>/i.test(rest)) underline = tokens.push({ marks: [] });
     else if ((hit = rest.match(/^<\/u>/i)) && underline >= 0) {
       for (const token of tokens.slice(underline)) token.marks.push({ type: 'underline' });

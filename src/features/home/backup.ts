@@ -249,8 +249,8 @@ type Row = { id: string; updatedAt?: number; essayId?: string };
 function isSame(table: TableName, local: Row, row: Row): boolean {
   try {
     // A revision only counts saves on one computer. It says nothing about the content.
-    const plain = (r: unknown) => JSON.stringify({ ...(r as Row), revision: 0 });
-    return plain(object(READ[table])(local)) === plain(row);
+    const plain = (r: Row) => JSON.stringify({ ...(object(READ[table])(r) as Row), revision: 0 });
+    return plain(local) === plain(row);
   } catch {
     return false;
   }

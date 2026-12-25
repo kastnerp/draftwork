@@ -90,6 +90,17 @@ test('no deleting key takes a topic with details along, and Enter does not copy 
   await expect(editor(page).locator('[data-topic]')).toHaveCount(0);
 });
 
+test('Shift+Delete at the end of a list item does what Delete does', async ({ page }) => {
+  const item = (id: string, words: string) => ({ ...block('listItem', `${id}i`), content: [block('paragraph', id, text(words))] });
+  await openWith(page, { ...block('bulletList', 'u'), content: [item('a', 'Item'), item('b', 'More')] });
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+Delete');
+  await expect(editor(page).locator('li')).toHaveText(['ItemMore']);
+  await expect(editor(page).locator('li p')).toHaveCount(1);
+  await page.keyboard.press('Shift+Delete');
+  await expect(editor(page).locator('li')).toHaveText(['Itemore']);
+});
+
 test('typing in a variant takes a few undo steps, not one for each letter', async ({ page }) => {
   await newEssay(page, 'First version. ');
   await page.waitForTimeout(600);
@@ -296,6 +307,8 @@ test('saving a sentence for later by keyboard leaves undo working in every tool'
 test('holding or repeating the shortcut saves a sentence once', async ({ page }) => {
   await newEssay(page, 'One a. Two b. Three c.');
   await page.keyboard.press('Home');
+  // The editor hears of the new cursor a moment after the key.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.keyboard.down('Alt');
   await page.keyboard.down('Shift');
   for (let i = 0; i < 4; i++) await page.keyboard.down('L');
