@@ -12,6 +12,7 @@ const GROUPS: [string, [string, string][]][] = [
       ['Ctrl+Alt+W', 'Rewrite'],
       ['Ctrl+Alt+R', 'Reorder'],
       ['Ctrl+Alt+E', 'Go to the text'],
+      ['Ctrl+Alt+F', 'Full screen, only the text'],
       [`${MOD}+Alt+O`, 'New outline topic'],
       ['Alt+Shift+L', 'Save the sentence for later'],
       ['Alt+Shift+N', 'Add a note to the sentence'],

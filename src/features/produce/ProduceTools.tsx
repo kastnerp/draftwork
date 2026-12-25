@@ -9,7 +9,7 @@ import './produce.css';
 
 /** Text toolbar, find and replace, and undo. Always mounted beside the editor, so they work in every step. */
 export function ProduceTools() {
-  const { editor, showText } = useWorkspace();
+  const { editor, full, showText } = useWorkspace();
   const [find, setFind] = useState<{ initial: string } | null>(null);
   const [linking, setLinking] = useState(false);
   const can = useEditorState({ editor, selector: ({ editor: e }) => ({ undo: e.can().undo(), redo: e.can().redo() }) });
@@ -48,9 +48,16 @@ export function ProduceTools() {
       <BubbleToolbar linking={linking} setLinking={setLinking} />
       {find && <FindBar request={find} onClose={() => setFind(null)} />}
       <div className="produce-bar">
-        <IconButton icon="undo" label="Undo" shortcut={`${MOD}+Z`} disabled={!can.undo} onClick={() => editor.commands.undo()} />
-        <IconButton icon="redo" label="Redo" shortcut={`${MOD}+Shift+Z`} disabled={!can.redo} onClick={() => editor.commands.redo()} />
-        <IconButton icon="search" label="Find and replace" shortcut={`${MOD}+F`} pressed={find !== null} onClick={() => (find ? setFind(null) : openFind())} />
+        {full.on ? (
+          <IconButton icon="center" label="Keep the line in the middle" pressed={full.centred} onClick={() => full.setCentred(!full.centred)} />
+        ) : (
+          <>
+            <IconButton icon="undo" label="Undo" shortcut={`${MOD}+Z`} disabled={!can.undo} onClick={() => editor.commands.undo()} />
+            <IconButton icon="redo" label="Redo" shortcut={`${MOD}+Shift+Z`} disabled={!can.redo} onClick={() => editor.commands.redo()} />
+            <IconButton icon="search" label="Find and replace" shortcut={`${MOD}+F`} pressed={find !== null} onClick={() => (find ? setFind(null) : openFind())} />
+          </>
+        )}
+        <IconButton icon="fullScreen" label={full.on ? 'Leave full screen' : 'Full screen'} shortcut="Ctrl+Alt+F" onClick={() => full.set(!full.on)} />
       </div>
     </>
   );

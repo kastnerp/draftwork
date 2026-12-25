@@ -1,0 +1,19 @@
+/* Everything but the text is out of the way. */
+.workspace[data-full] {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  grid-template-areas: "sheet";
+}
+.workspace[data-full] > :not(.sheet),
+.workspace[data-full] .goal-bar {
+  display: none;
+}
+.workspace[data-full] .produce-bar {
+  bottom: 8px;
+}
+.workspace[data-full] .produce-bar .icon-button:not([aria-pressed="true"]) {
+  color: var(--ink-3);
+}
+/* Room for the first and the last line to reach the middle too. */
+.workspace[data-full="centred"] .sheet-text > .document {
+  padding-block: 50dvh;
+}

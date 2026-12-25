@@ -37,6 +37,8 @@ export interface Workspace {
   scrollToBlock(blockId: string): void;
   /** Scrolls to a range and flashes it. */
   reveal(range: Range): void;
+  /** Only the text is on screen. Opening a tool ends it. */
+  full: { on: boolean; set(on: boolean): void; centred: boolean; setCentred(centred: boolean): void };
   /** Leaves the corkboard, which stands where the text is. */
   showText(): void;
   /** Dims the document around a range; null ends it. Clear it when your panel closes. */

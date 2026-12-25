@@ -221,7 +221,7 @@ test('a Markdown file opens as a new essay', async ({ page }) => {
   await newEssay(page, 'Old.');
   await openPanel(page, 'Export');
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Choose a file' }).click();
+  await page.getByRole('button', { name: 'Choose files' }).click();
   await (await chooser).setFiles({ name: 'draft.md', mimeType: 'text/markdown', buffer: Buffer.from('# New title\n\nHello **bold** <img src=x onerror=alert(1)>[^1].\n\n- [x] done\n\n[^1]: Aside.') });
   await expect(page.getByRole('textbox', { name: 'Essay name' })).toHaveValue('New title');
   await expect(editor(page).locator('p').first()).toHaveText('Hello bold <img src=x onerror=alert(1)>.');

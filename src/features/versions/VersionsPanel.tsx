@@ -1,14 +1,16 @@
+import type { Node } from '@tiptap/pm/model';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { deleteVersion, listVersions } from '../../db/repo';
 import type { Version } from '../../db/types';
 import { draftExtensions } from '../../editor/extensions';
-import { parseDoc, type DocJSON } from '../../editor/schema';
+import { parseDoc } from '../../editor/schema';
 import { Button, confirm, Dialog, Menu, Panel, toast } from '../../ui';
 import { dateTime } from '../../ui/format';
 import { useWorkspace } from '../../workspace/context';
 import { leaveListItem } from '../../workspace/focus';
+import { VersionChanges } from './VersionChanges';
 import './versions.css';
 
 const label = (version: Version) => version.name ?? dateTime(version.createdAt);
@@ -16,7 +18,7 @@ const label = (version: Version) => version.name ?? dateTime(version.createdAt);
 export function VersionsPanel() {
   const { essay, editor, snapshot, replaceDoc } = useWorkspace();
   const versions = useLiveQuery(() => listVersions(essay.id), [essay.id]);
-  const [preview, setPreview] = useState<Version | null>(null);
+  const [open, setOpen] = useState<{ version: Version; changes: boolean } | null>(null);
   const saving = useRef(false);
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -42,8 +44,8 @@ export function VersionsPanel() {
     const doc = readVersion(version);
     if (!doc) return toast('This version is damaged and cannot be restored.', { tone: 'error' });
     await snapshot(`Before restoring “${label(version)}”`);
-    replaceDoc(doc);
-    setPreview(null);
+    replaceDoc(doc.toJSON());
+    setOpen(null);
     toast('Version restored. The text you had is kept as a version too.');
   }
 
@@ -77,14 +79,15 @@ export function VersionsPanel() {
       <ul className="rows versions-list" aria-label="Saved versions">
         {versions?.map((version) => (
           <li key={version.id}>
-            <button type="button" className="versions-open" onClick={() => setPreview(version)}>
+            <button type="button" className="versions-open" onClick={() => setOpen({ version, changes: false })}>
               <strong>{label(version)}</strong>
               <span className="hint">{version.name ? `${version.reason}, ${dateTime(version.createdAt)}` : version.reason}</span>
             </button>
             <Menu
               label={`Actions for ${label(version)}`}
               items={[
-                { label: 'Preview', icon: 'eye', onSelect: () => setPreview(version) },
+                { label: 'Preview', icon: 'eye', onSelect: () => setOpen({ version, changes: false }) },
+                { label: 'Compare with the text now', icon: 'versions', onSelect: () => setOpen({ version, changes: true }) },
                 { label: 'Restore', icon: 'undo', onSelect: () => void restore(version) },
                 { label: 'Delete', icon: 'trash', danger: true, onSelect: () => void remove(version) },
               ]}
@@ -93,46 +96,55 @@ export function VersionsPanel() {
         ))}
       </ul>
 
-      {preview && (
+      {open && (
         <Dialog
-          title={label(preview)}
+          title={label(open.version)}
           wide
-          onClose={() => setPreview(null)}
+          onClose={() => setOpen(null)}
           footer={
             <>
-              <Button onClick={() => setPreview(null)}>Close</Button>
-              <Button variant="primary" onClick={() => void restore(preview)}>
+              <Button onClick={() => setOpen(null)}>Close</Button>
+              <Button variant="primary" onClick={() => void restore(open.version)}>
                 Restore this version
               </Button>
             </>
           }
         >
-          <VersionPreview version={preview} />
+          <div className="switch" role="group" aria-label="What to show">
+            <button type="button" aria-pressed={!open.changes} onClick={() => setOpen({ ...open, changes: false })}>
+              This version
+            </button>
+            <button type="button" aria-pressed={open.changes} onClick={() => setOpen({ ...open, changes: true })}>
+              Changes since then
+            </button>
+          </div>
+          <VersionView {...open} now={editor.state.doc} />
         </Dialog>
       )}
     </Panel>
   );
 }
 
-function readVersion(version: Version): DocJSON | null {
+function readVersion(version: Version): Node | null {
   try {
-    return parseDoc(version.doc).toJSON();
+    return parseDoc(version.doc);
   } catch {
     return null;
   }
 }
 
-function VersionPreview({ version }: { version: Version }) {
+function VersionView({ version, changes, now }: { version: Version; changes: boolean; now: Node }) {
   const doc = useMemo(() => readVersion(version), [version]);
-  return doc ? <ReadOnlyDoc doc={doc} /> : <p>This version is damaged and cannot be shown.</p>;
+  if (!doc) return <p>This version is damaged and cannot be shown.</p>;
+  return changes ? <VersionChanges before={doc} after={now} /> : <ReadOnlyDoc doc={doc} />;
 }
 
 /** A read-only editor, so citations and footnotes look the same as in the essay. */
-function ReadOnlyDoc({ doc }: { doc: DocJSON }) {
+function ReadOnlyDoc({ doc }: { doc: Node }) {
   const extensions = useMemo(() => draftExtensions(), []);
   const editor = useEditor({
     extensions,
-    content: doc,
+    content: doc.toJSON(),
     editable: false,
     editorProps: { attributes: { class: 'document', role: 'document', 'aria-label': 'Text of this version', tabindex: '0' } },
   });

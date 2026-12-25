@@ -1,6 +1,7 @@
 import { EditorContent, useEditor } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { TextSelection } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -16,6 +17,7 @@ import { draftExtensions } from '../editor/extensions';
 import { flashRange, setSpotlight } from '../editor/focus';
 import { parseDoc, type DocJSON } from '../editor/schema';
 import { CommentHighlights } from '../features/comments/CommentHighlights';
+import { useFullScreen } from '../features/fullscreen/useFullScreen';
 import { GoalIndicator } from '../features/goals/GoalIndicator';
 import { Corkboard } from '../features/outline/Corkboard';
 import { produceExtensions } from '../features/produce/extensions';
@@ -93,13 +95,18 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
   const [right, setRight] = useState<{ tool: RightTool | null; itemId: string | null }>({ tool: null, itemId: null });
   const [saveState, setSaveState] = useState<SaveState>({ status: 'saved' });
   const autosave = useRef<Autosave>(null);
+  const [isFull, setFull] = useState(false);
+  const scrollToCursor = useRef<(view: EditorView) => boolean>(null);
 
   const extensions = useMemo(() => [...draftExtensions('Start writing'), ...produceExtensions], []);
   const editor = useEditor({
     extensions,
     content: doc,
     shouldRerenderOnTransaction: false,
-    editorProps: { attributes: { 'aria-label': 'Essay text', 'aria-multiline': 'true', role: 'textbox', class: 'document' } },
+    editorProps: {
+      attributes: { 'aria-label': 'Essay text', 'aria-multiline': 'true', role: 'textbox', class: 'document' },
+      handleScrollToSelection: (view) => scrollToCursor.current?.(view) ?? false,
+    },
     onUpdate: ({ editor }) => autosave.current?.changed(editor.state.doc),
   });
 
@@ -125,8 +132,14 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
     /** The panel field that is being typed in, and the undo step it belongs to. */
     let typing = { field: '', step: 0, at: 0 };
     return {
-      setLeft,
-      openRight: (tool: RightTool | null, itemId?: string) => setRight({ tool, itemId: itemId ?? null }),
+      setLeft(tool: LeftTool) {
+        setFull(false);
+        setLeft(tool);
+      },
+      openRight(tool: RightTool | null, itemId?: string) {
+        if (tool) setFull(false);
+        setRight({ tool, itemId: itemId ?? null });
+      },
       apply(op: Op, field = '') {
         const tr = op(editor.state);
         if (!tr) return false;
@@ -233,12 +246,22 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
     else toast('That passage is no longer in the essay.');
   }, [actions, blockId, editor]);
 
-  const workspace: Workspace = { ...actions, essay, editor, left, right: right.tool, rightItemId: right.itemId, saveState };
+  const getView = useCallback(() => editor.view, [editor]);
+  const leaveFull = useCallback(() => setFull(false), []);
+  const { centred, setCentred, scrollToCursor: scroll } = useFullScreen(getView, isFull, leaveFull);
+  useEffect(() => void (scrollToCursor.current = scroll));
+  function goFull(on: boolean) {
+    if (on) actions.showText();
+    setFull(on);
+  }
+
+  const full = { on: isFull, set: goFull, centred, setCentred };
+  const workspace: Workspace = { ...actions, essay, editor, left, right: right.tool, rightItemId: right.itemId, saveState, full };
   useWorkspaceShortcuts(workspace);
 
   return (
     <WorkspaceContext value={workspace}>
-      <div className="workspace" data-tool={left} data-plain-topics={essay.settings.outlineColors ? undefined : ''}>
+      <div className="workspace" data-tool={left} data-full={isFull ? (centred ? 'centred' : 'plain') : undefined} data-plain-topics={essay.settings.outlineColors ? undefined : ''}>
         <TopBar />
         <LeftRail />
         {left === 'board' ? <Corkboard /> : <ToolPanel />}
@@ -280,6 +303,7 @@ function useWorkspaceShortcuts(ws: Workspace): void {
       // `code`, because Alt changes `key` to a special character on a Mac.
       const { code } = event;
       if (event.ctrlKey && !event.shiftKey && TOOL_KEYS[code]) return run(() => ws.setLeft(TOOL_KEYS[code]));
+      if (event.ctrlKey && !event.shiftKey && code === 'KeyF') return run(() => !event.repeat && ws.full.set(!ws.full.on));
       if (event.ctrlKey && !event.shiftKey && code === 'KeyE') return run(() => {
         ws.showText();
         ws.editor.view.focus();

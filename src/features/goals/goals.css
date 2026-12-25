@@ -2,8 +2,8 @@
   display: flex;
   align-items: center;
   height: 36px;
-  /* Room for undo, redo and find. */
-  padding: 0 116px 0 16px;
+  /* Room for undo, redo, find and full screen. */
+  padding: 0 148px 0 16px;
   border-top: 1px solid var(--rule);
   background: var(--sheet);
 }
