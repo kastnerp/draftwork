@@ -36,7 +36,7 @@ SPEC.md says what the app does. This file says how the parts fit, and what each 
 | `features/goals` | right panel; under the text | `InfoPanel()`, `GoalIndicator()` |
 | `features/readability` | right panel; highlights in the text | `ReadabilityPanel()`, `ReadabilityHighlights` (a plugin, loaded by `produceExtensions`) |
 | `features/lists` | sidebar; `#/list/<id>` | `SavedLists()`, `ListPage({ id })` |
-| `features/images` | inside the text; paste and drop | `ImageView`, `ImageFiles` (a plugin), `chooseImages(editor)`, `storeImage(blob, id?)` |
+| `features/images` | inside the text; paste and drop | `ImageView`, `ImageFiles` (a plugin), `chooseImages(editor)`, `storeImage(blob, id?)`, `insertFiles(editor, files, blockId?)`, `picturesInserted()` (waits for pictures still being prepared; the leave guard uses it) |
 | `features/fullscreen` | used by `WorkspacePage` | `useFullScreen(getView, on, leave)` |
 | `features/settings`, `features/versions`, `features/notes`, `features/export` | right panel | `SettingsPanel()`, `VersionsPanel()`, `NotesPanel()`, `ExportPanel()` |
 | `features/comments` | right panel; beside the editor | `CommentsPanel()`, `CommentHighlights()` |
