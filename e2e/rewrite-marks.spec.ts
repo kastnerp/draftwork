@@ -126,3 +126,28 @@ test('a link to a block scrolls to it', async ({ page }) => {
   await page.reload();
   await expect(editor(page).locator('[data-id=p25]')).toBeInViewport();
 });
+
+test('suggested wordings become variants, and a missing helper is explained', async ({ page }) => {
+  test.skip(process.platform !== 'darwin', 'Only a Mac has the model');
+  await newEssay(page, 'Rivers are a thing that matters. End.');
+  await page.keyboard.press('Control+Alt+w');
+  await page.getByRole('button', { name: 'Rivers are a thing that matters.' }).click();
+  const suggest = page.getByRole('button', { name: 'Suggest' });
+
+  await page.route('http://127.0.0.1:4319/reword', (route) => route.abort());
+  await suggest.click();
+  await expect(page.getByText('npm run reword')).toBeVisible();
+  await page.unroute('http://127.0.0.1:4319/reword');
+
+  await page.route('http://127.0.0.1:4319/reword', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ sentence: 'Rivers are a thing that matters.' });
+    await route.fulfill({ json: { sentences: ['Rivers matter.', 'Rivers count.', 'Rivers are important.'] }, headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  await suggest.click();
+  await expect(page.getByRole('radio')).toHaveCount(4);
+  await expect(editor(page)).toHaveText('Rivers are a thing that matters. End.');
+  await page.getByRole('radio', { name: 'Use variant 2' }).check();
+  await expect(editor(page)).toHaveText('Rivers matter. End.');
+  await page.getByRole('button', { name: 'Undo' }).first().click();
+  await expect(editor(page)).toHaveText('Rivers are a thing that matters. End.');
+});

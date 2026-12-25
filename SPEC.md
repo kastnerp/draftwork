@@ -53,6 +53,7 @@ Added from the slash menu, by pasting or by dropping files. Each has a caption a
 All sentences grouped by paragraph. Click a sentence to open it; the editor dims everything except that sentence.
 - "+" or Enter adds a variant (a copy or blank, per the copySelected setting). Choosing a variant's radio swaps it into the document at once.
 - A badge shows how many variants a sentence has. Filters: rewritten, marked for review.
+- On a Mac, Suggest adds three wordings from the language model that comes with macOS as new variants. The chosen text does not change. Citations and footnotes of the sentence are kept, bold and other styles are not. It needs the helper in `helper/reword.swift`, which answers only Draftwork's own pages and sends nothing off the Mac. The browser is asked to reach it only when Suggest is pressed.
 - Accept keeps the selected variant and drops the others. Accept all first saves a Version automatically.
 - Toolbar: save for later, add note, mark for review, accept, view in Reorder, delete.
 - Clicking a sentence in the editor activates it in the panel, and the reverse.

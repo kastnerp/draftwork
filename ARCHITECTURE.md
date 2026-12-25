@@ -79,7 +79,7 @@ Positions are absolute document positions. A `Sentence` is a snapshot: functions
 
 `rewrites.ts`
 - `variantsOf(sentence)`: all variants, with the live text in the selected place. **Never read `sentence.rewrite.variants` directly**: the selected entry there is old text.
-- `addVariant(state, s, copy)`, `updateVariant(state, s, i, json)`, `selectVariant`, `removeVariant`, `acceptRewrite`, `acceptAllRewrites(state)`, `setReview(state, sentences, on)`.
+- `addVariant(state, s, copy)`, `addWordings(state, s, texts)` for suggestions, `updateVariant(state, s, i, json)`, `selectVariant`, `removeVariant`, `acceptRewrite`, `acceptAllRewrites(state)`, `setReview(state, sentences, on)`.
 - A blank variant cannot be selected, and the selected one cannot be made blank (`null`): the document cannot hold an empty sentence. Disable the radio and keep the writer's draft in the field.
 - In a sentence that was split, `selectVariant` with a variant from before the split replaces all halves; one written for a half since then replaces that half.
 - `separateRewrites(doc, copy)`: use it before inserting stored content whose original may still be in the document.

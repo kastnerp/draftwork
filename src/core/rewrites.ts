@@ -97,6 +97,27 @@ export function addVariant(state: EditorState, sentence: Sentence, copy: boolean
 }
 
 /**
+ * Adds suggested wordings after the others, without those it already has. They are plain text, so citations
+ * go before the closing punctuation and footnotes to the end. The choice does not change.
+ */
+export function addWordings(state: EditorState, sentence: Sentence, wordings: string[]): Transaction | null {
+  const s = refreshSentence(state.doc, sentence);
+  if (!s) return null;
+  const kept = (type: string) => variantContent(s.content).filter((n) => n.type === type);
+  const [citations, footnotes] = [kept('citation'), kept('footnote')];
+  const variants = variantsOf(s);
+  for (const wording of new Set(wordings.map((w) => w.replace(/\s+/g, ' ').trim()))) {
+    if (!wording || wording === s.text.trim()) continue;
+    const [, words, end] = /^(.*?)([.!?…]*)$/.exec(wording)!;
+    const parts = citations.length ? [`${words} `, ...citations, end] : [wording];
+    const variant = [...parts, ...footnotes].flatMap((n) => (typeof n !== 'string' ? [n] : n ? [{ type: 'text', text: n }] : []));
+    if (!variants.some((known) => same(known, variant))) variants.push(variant);
+  }
+  if (variants.length === variantsOf(s).length) return null;
+  return setAttrs(coreTr(state), s.from, s.to, { id: s.rewrite?.id ?? newId(), variants, selected: s.rewrite?.selected ?? 0 });
+}
+
+/**
  * Changes the text of one variant. For the chosen variant this edits the document, which cannot hold
  * an empty sentence, so blank content returns null there.
  */

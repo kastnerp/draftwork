@@ -1,7 +1,7 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type MouseEvent } from 'react';
 import { MOD } from '../../app/ShortcutsDialog';
 import { removeSentences } from '../../core/moves';
-import { acceptRewrite, isBlank, parseInline, removeVariant, selectVariant, updateVariant, variantsOf } from '../../core/rewrites';
+import { acceptRewrite, addWordings, isBlank, parseInline, removeVariant, selectVariant, updateVariant, variantsOf } from '../../core/rewrites';
 import type { InlineJSON, Sentence } from '../../core/sentences';
 import { DocField } from '../../editor/DocField';
 import { InlineContent } from '../../editor/InlineContent';
@@ -9,6 +9,7 @@ import type { DocJSON } from '../../editor/schema';
 import { Button, confirm, IconButton, toast } from '../../ui';
 import { addNote, saveForLater, toggleReview } from '../../workspace/actions';
 import { useWorkspace } from '../../workspace/context';
+import { canSuggest, suggestWordings } from './suggest';
 
 interface OpenSentenceProps {
   sentence: Sentence;
@@ -23,7 +24,23 @@ export function OpenSentence({ sentence, onAddVariant, onRefocus }: OpenSentence
   const { warnDiscard } = ws.essay.settings;
   const group = useId();
   const { rewrite } = sentence;
+  const [asking, setAsking] = useState(false);
   const variants = rewrite ? variantsOf(sentence) : [];
+
+  async function suggest({ currentTarget }: MouseEvent) {
+    if (asking) return;
+    setAsking(true);
+    try {
+      const wordings = await suggestWordings(sentence.text);
+      const stayed = document.activeElement === currentTarget;
+      if (!ws.apply((s) => addWordings(s, sentence, wordings))) toast('No new wording for this sentence. Try again.');
+      else if (stayed) onRefocus();
+    } catch (error) {
+      toast((error as Error).message, { tone: 'error' });
+    } finally {
+      setAsking(false);
+    }
+  }
 
   async function accept() {
     const others = variants.length - 1;
@@ -86,6 +103,11 @@ export function OpenSentence({ sentence, onAddVariant, onRefocus }: OpenSentence
         <Button icon="plus" data-tip="Enter" onClick={onAddVariant}>
           New variant
         </Button>
+        {canSuggest && (
+          <Button icon="pencil" data-tip="Three wordings from the model on this Mac" aria-busy={asking} onClick={(e) => void suggest(e)}>
+            {asking ? 'Suggesting…' : 'Suggest'}
+          </Button>
+        )}
         <IconButton
           icon="check"
           label={rewrite ? 'Accept the chosen variant' : 'Accept: this sentence has no variants'}

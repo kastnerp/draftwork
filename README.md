@@ -2,7 +2,7 @@
 
 A writing app for essays, in four passes: plan an outline, draft without stopping to edit, rewrite sentence by sentence, then put sentences and paragraphs in order. It also has a corkboard, saved lists, pictures, notes, comments, versions that can be compared word by word, full-screen writing, a reference library with citations (APA 7, MLA 9, Chicago author-date), export to Word, Markdown, LaTeX and PDF, and import from Markdown and LaTeX.
 
-It runs entirely in the browser. There is no account and no server, and it never contacts another site.
+It runs entirely in the browser. There is no account and no server, and it never contacts another site. Suggested wordings are optional and come from a helper on your own Mac.
 
 ## Run it
 
@@ -24,6 +24,18 @@ npm run e2e        # browser tests; needs Google Chrome
 ```
 
 The browser tests start their own server on port 4317. Set `E2E_PORT` to use another one.
+
+## Suggested wordings on a Mac
+
+The Suggest button in Rewrite asks the language model that comes with macOS for three other wordings. A web page cannot reach that model itself, so a small helper has to run on the same Mac:
+
+```bash
+npm run reword     # keep it running; Ctrl+C stops it
+```
+
+It works with the hosted page and with a local one. The sentence never leaves the Mac. It needs Apple silicon, macOS 26 or later with Apple Intelligence turned on, and the Xcode Command Line Tools (`xcode-select --install`). The browser may ask once whether the page can reach apps on this device. Read each suggestion before choosing it: the model can change the meaning.
+
+If you host Draftwork at another address, add it to `pages` in `helper/reword.swift`.
 
 ## Where your work is stored
 

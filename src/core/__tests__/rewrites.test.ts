@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptAllRewrites, acceptRewrite, addVariant, commentRanges, removeCommentMark, removeVariant, selectVariant, setReview, updateVariant, variantsOf } from '../rewrites';
+import { acceptAllRewrites, acceptRewrite, addVariant, addWordings, commentRanges, removeCommentMark, removeVariant, selectVariant, setReview, updateVariant, variantsOf } from '../rewrites';
 import type { InlineJSON } from '../sentences';
 import { at, bold, br, cite, comment, edit, lines, p, rewrite, rewrites, run, sentence, stateOf, t } from './helpers';
 
@@ -17,6 +17,17 @@ describe('variants', () => {
     expect(variants(blank, 'One.')).toEqual(['One.', 'One.', '']);
     expect(sentence(blank, 'One.').rewrite!.selected).toBe(0);
     expect(lines(blank)).toEqual(['One. Two.']);
+  });
+
+  it('adds suggested wordings once, with the citations of the sentence', () => {
+    let state = stateOf(p('a', 'One. ', 'Two is here ', cite('x'), '. Three.'));
+    const two = () => sentence(state, 'Two is here .');
+    state = run(state, (s) => addWordings(s, two(), ['Here is two.', ' Here is\n two. ', '', 'Is two here?']));
+    expect(variants(state, 'Two is here .')).toEqual(['Two is here *.', 'Here is two *.', 'Is two here *?']);
+    expect(two().rewrite!.selected).toBe(0);
+    expect(addWordings(state, two(), ['Here is two.'])).toBeNull();
+    state = run(state, (s) => selectVariant(s, two(), 1));
+    expect(lines(state)[0]).toContain('Here is two');
   });
 
   it('swaps a variant in and back, with marks and atoms', () => {
