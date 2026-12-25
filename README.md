@@ -1,6 +1,6 @@
 # Draftwork
 
-A writing app for essays, in four passes: plan an outline, draft without stopping to edit, rewrite sentence by sentence, then put sentences and paragraphs in order. It also has notes, comments, versions, a reference library with citations (APA 7, MLA 9, Chicago author-date), and export to Word, Markdown and PDF.
+A writing app for essays, in four passes: plan an outline, draft without stopping to edit, rewrite sentence by sentence, then put sentences and paragraphs in order. It also has a corkboard, saved lists, pictures, notes, comments, versions that can be compared word by word, full-screen writing, a reference library with citations (APA 7, MLA 9, Chicago author-date), export to Word, Markdown, LaTeX and PDF, and import from Markdown and LaTeX.
 
 It runs entirely in the browser. There is no account and no server, and it never contacts another site.
 
@@ -32,6 +32,7 @@ Everything is in this browser's IndexedDB, in the database `draftwork`. The them
 - Another browser, another profile or another address (also another port) has its own separate library.
 - Clearing the site data deletes the essays. Use Export a full backup in the library menu now and then, and Import a backup to bring it back or move it.
 - The trash keeps essays until you delete them there.
+- Pictures are stored with the essays, so they use up browser storage and make backup files larger.
 
 ## Hosting
 

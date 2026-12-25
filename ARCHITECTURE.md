@@ -31,10 +31,13 @@ SPEC.md says what the app does. This file says how the parts fit, and what each 
 | `features/home` | library pages, sidebar | `HomePage({ route })`, `FolderTree()` |
 | `features/notes-page` | `#/notes` | `NotesPage()` |
 | `features/trash` | `#/trash` | `TrashPage()` |
-| `features/outline`, `features/reorder`, `features/rewrite` | left panel | `OutlinePanel()`, `ReorderPanel()`, `RewritePanel()` |
+| `features/outline`, `features/reorder`, `features/rewrite` | left panel; the corkboard in the place of the text | `OutlinePanel()`, `Corkboard()`, `ReorderPanel()`, `RewritePanel()` |
 | `features/produce` | beside the editor, in every tool | `ProduceTools()`, `produceExtensions` (plugins only, no nodes or marks) |
 | `features/goals` | right panel; under the text | `InfoPanel()`, `GoalIndicator()` |
 | `features/readability` | right panel; highlights in the text | `ReadabilityPanel()`, `ReadabilityHighlights` (a plugin, loaded by `produceExtensions`) |
+| `features/lists` | sidebar; `#/list/<id>` | `SavedLists()`, `ListPage({ id })` |
+| `features/images` | inside the text; paste and drop | `ImageView`, `ImageFiles` (a plugin), `chooseImages(editor)`, `storeImage(blob, id?)` |
+| `features/fullscreen` | used by `WorkspacePage` | `useFullScreen(getView, on, leave)` |
 | `features/settings`, `features/versions`, `features/notes`, `features/export` | right panel | `SettingsPanel()`, `VersionsPanel()`, `NotesPanel()`, `ExportPanel()` |
 | `features/comments` | right panel; beside the editor | `CommentsPanel()`, `CommentHighlights()` |
 | `features/references` | right panel; `#/references`; inside the text | `ReferencesPanel()`, `ReferencesPage()`, `CitationLabel({ refIds, locator })`, `CitationView`, `FootnoteView` |
@@ -53,6 +56,8 @@ Everything outside `features` belongs to the foundation. Home must keep a button
 - `scrollToBlock(id)`, `reveal(range)` (scroll and flash), `spotlight(range | null)` (dim the rest; clear it on unmount).
 - `snapshot(reason, name?)`: stores a Version. `await` it before a destructive step, then act.
 - `replaceDoc(json)`: replaces the text as one undo step; for restoring a version. Call `snapshot` first. It touches only what differs (`core/diff.ts`), so undo and cursors in the rest keep working.
+- `showText()`: leaves the corkboard. The editor stays mounted behind it, but hidden, so call this before anything that scrolls to the text.
+- `full`: full screen, `{ on, set, centred, setCentred }`. Opening a tool ends it.
 - `flush()`: saves now; resolves to false on failure. `saveState` drives the indicator.
 
 Hooks: `useDoc()` re-renders on text changes only. `useActiveSentence()`, and `useActiveItemId()` in `features/reorder`, follow the cursor; the cursor is the one shared idea of "active", so do not keep another. `useCitationStyle()` also works outside an essay.
@@ -86,9 +91,11 @@ Positions are absolute document positions. A `Sentence` is a snapshot: functions
 - `removeSentences`, `insertSentences(state, fragments, target)`.
 - `moveBlocks(state, ids, { blockId, side })`, `removeBlocks(state, ids)`, `insertBlocks(state, nodes, target | null)`: top-level blocks. An id inside a list means the whole list.
 
-`outline.ts`: `getSections(doc)` (first section has `topicId: null` when text precedes the first topic), `addTopic`, `renameTopic`, `setTopicColor`, `deleteTopic(state, id, withText)`, `moveSection(state, id, beforeTopicId | null)`, `sectionAt`, `textblocks(node)`, `plainText(node)` (list items with a dot between them), `TOPIC_COLORS`. Whether a section is collapsed is panel state, not document state.
+`outline.ts`: `getSections(doc)` (first section has `topicId: null` when text precedes the first topic), `addTopic`, `renameTopic`, `setTopic(state, id, { color, summary, stage, keywords })`, `sectionWords(section)`, `deleteTopic(state, id, withText)`, `moveSection(state, id, beforeTopicId | null)`, `sectionAt`, `textblocks(node)`, `plainText(node)` (list items with a dot between them), `TOPIC_COLORS`. Whether a section is collapsed is panel state, not document state.
 
 `stats.ts`: `docStats(doc)` (topics, citations and footnotes excluded), `countWords(text)`. `readability.ts`: `readability(doc, target)` (grade and issues, cached per paragraph); its word lists are in `wording.ts`. `links.ts`: `normalizeLink(input)` for link fields, `isSafeUrl(url)`.
+
+`images.ts`: `insertImages(state, imageIds, afterBlockId)`, `setImageText(state, pos, { caption, alt })`. `compare.ts`: `compareDocs(before, after)` gives rows of same, added and removed words; blocks are matched by id, so moved ones are recognised.
 
 ### What the integrity plugin guarantees after every edit
 
@@ -115,6 +122,8 @@ Use `db/repo.ts` for writes and `useLiveQuery` for reads; it also updates across
 
 Autosave: 600 ms after the last change, on tab hide, and before any route change. A route change waits for the save; if it fails the writer is asked. On tab hide a copy also goes to `localStorage`, under a key of this tab. When the essay opens again the newest one is picked up, and any others become Versions. Saves carry the revision they started from. If another tab saved first, this tab's text becomes a Version, the stored text is loaded and the writer is told.
 
+Pictures: the text holds only an `imageId`; the picture is in the `images` table and never changes. `getImages(doc)` reads those of a text.
+
 Notes: write with `saveNote(id, patch)` and read with `useNotes()`. An edit that could not be stored stays in memory, shows up in `useNotes()` and in the save indicator, and is tried again; closing the tab asks first.
 
 ## UI primitives (`src/ui`)
@@ -126,7 +135,7 @@ Notes: write with `saveNote(id, patch)` and read with `useNotes()`. An edit that
 - `toast(message, { tone: 'error', action })`. Errors stay until dismissed. Unhandled rejections show one too.
 - `Panel` (`title`, `actions?`): frame for every tool panel.
 - `Icon` (`name`, `size?`, `filled?`). Tooltip: put `data-tip="..."` on any element.
-- `FileInput` (`ref`, `accept`, `onFile`): a hidden file field that a button or menu item clicks.
+- `FileInput` (`ref`, `accept`, `multiple?`, `onFiles`): a hidden file field that a button or menu item clicks.
 - `useDraft(stored, save)`: props for a text field that saves while typing and follows other tabs once it is left.
 - `ui/format.ts`: `plural(3, 'word')`, `shorten(text)`, `day(time)`, `dateTime(time)`.
 - Classes: `.input`, `.field`, `.empty` (nothing here), `.hint` (small explanation), `.page-head`, `.visually-hidden`. Lists: `.card` for a note or comment (`aria-current` or `.is-current` gives the one in use a blue edge), `.rows` for ruled rows, `.switch` for views of one list.
