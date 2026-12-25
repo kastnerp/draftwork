@@ -63,6 +63,32 @@ test('deleting at the edge of a topic keeps the text below it whole', async ({ p
   await expect(editor(page).getByRole('note')).toHaveCount(1);
 });
 
+test('no deleting key takes a topic with details along, and Enter does not copy them', async ({ page }) => {
+  const card = (id: string, title: string) => ({ ...block('outlineTopic', id, text(title)), attrs: { id, summary: `About ${title}`, stage: 'todo', keywords: [title] } });
+  await openWith(page, card('a', 'Ab'), card('b', 'C'), block('paragraph', 'p', text('Text.')));
+  const cards = editor(page).locator('[data-topic][data-summary][data-stage][data-keywords]');
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  await press('End', 'Delete', 'ArrowRight', 'Backspace', 'Alt+Backspace');
+  await expect(cards).toHaveText(['Ab', 'C']);
+  // Without a title they look like empty lines.
+  await press('Delete', 'Delete', 'Backspace', 'ArrowRight', 'Backspace');
+  await expect(cards).toHaveText(['Ab', '']);
+  await press('ControlOrMeta+ArrowUp', 'Delete', 'Delete', 'Delete', 'Backspace');
+  await expect(cards).toHaveText(['', '']);
+  await expect(editor(page).locator('p')).toHaveText('Text.');
+
+  await page.keyboard.type('Ab');
+  await press('ArrowLeft', 'Enter');
+  await expect(editor(page).locator('[data-topic]')).toHaveText(['A', 'b', '']);
+  await expect(cards).toHaveText(['A', '']);
+  await expect(cards.first()).toHaveAttribute('data-summary', 'About Ab');
+  // Cards are still deleted together with what is selected.
+  await press('ControlOrMeta+a', 'Backspace');
+  await expect(editor(page).locator('[data-topic]')).toHaveCount(0);
+});
+
 test('typing in a variant takes a few undo steps, not one for each letter', async ({ page }) => {
   await newEssay(page, 'First version. ');
   await page.waitForTimeout(600);

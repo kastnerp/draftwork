@@ -1,5 +1,6 @@
-import { mergeAttributes, Node } from '@tiptap/core';
+import { commands, createChainableState, mergeAttributes, Node, type Command } from '@tiptap/core';
 import { joinBackward, joinForward } from '@tiptap/pm/commands';
+import type { Node as DocNode } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { STAGES, TOPIC_COLORS } from '../core/outline';
@@ -27,6 +28,18 @@ function meetsTopic({ selection, doc }: EditorState, dir: 1 | -1): boolean {
   const [above, below] = dir < 0 ? [doc.resolve($from.before()).nodeBefore, $from.parent] : [$from.parent, doc.resolve($from.after()).nodeAfter];
   return above?.type.name === 'outlineTopic' && below?.type.name !== 'outlineTopic' && above.content.size > 0 && !!below?.content.size;
 }
+
+/** How many topics have a summary, a status or keywords. */
+const described = (doc: DocNode) =>
+  doc.children.filter(({ type, attrs }) => type.name === 'outlineTopic' && (attrs.summary || attrs.stage || attrs.keywords.length)).length;
+
+/** Does nothing where the command would take such a topic away: the text shows only its title, so the loss would go unseen. */
+const keepDescribed = (command: Command): Command => (props) => {
+  const { state } = props.editor;
+  const { tr } = state;
+  if (state.selection.empty) command({ ...props, tr, state: createChainableState({ state, transaction: tr }), dispatch: () => undefined });
+  return described(tr.doc) < described(state.doc) || command(props);
+};
 
 /** Planning scaffolding: starts a section, never counted or exported. Only allowed at the top level. */
 export const OutlineTopic = Node.create({
@@ -64,8 +77,21 @@ export const OutlineTopic = Node.create({
   // Every deleting key ends in these. A topic holds plain text only, so text that joined it would lose its
   // variants, comments and footnotes, and would no longer be exported.
   addCommands: () => ({
-    joinBackward: () => ({ state, dispatch }) => meetsTopic(state, -1) || joinBackward(state, dispatch),
-    joinForward: () => ({ state, dispatch }) => meetsTopic(state, 1) || joinForward(state, dispatch),
+    joinBackward: () => keepDescribed(({ state, dispatch }) => meetsTopic(state, -1) || joinBackward(state, dispatch)),
+    joinForward: () => keepDescribed(({ state, dispatch }) => meetsTopic(state, 1) || joinForward(state, dispatch)),
+    // In an empty block: Backspace at the start of the essay, and Delete.
+    clearNodes: () => keepDescribed(commands.clearNodes()),
+    deleteCurrentNode: () => keepDescribed(commands.deleteCurrentNode()),
+    splitBlock: (options) => (props) => {
+      const { parent, parentOffset } = props.state.selection.$from;
+      const done = commands.splitBlock(options)(props);
+      const { $from } = props.tr.selection;
+      // The lower half is a new topic, and what is said about the old one does not hold for it.
+      if (done && props.dispatch && parentOffset && parent.type.name === 'outlineTopic' && $from.parent.type === parent.type) {
+        props.tr.setNodeMarkup($from.before(), null, { id: parent.attrs.id, color: parent.attrs.color });
+      }
+      return done;
+    },
   }),
 });
 
