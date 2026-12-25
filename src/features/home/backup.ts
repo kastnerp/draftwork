@@ -256,6 +256,13 @@ function isSame(table: TableName, local: Row, row: Row): boolean {
   }
 }
 
+/** A backup with the same or a newer text says nothing about details that it does not have. */
+function keepDetails(essay: Essay, local: Essay): void {
+  if (essay.updatedAt < local.updatedAt) return;
+  if (!essay.keywords?.length && local.keywords) essay.keywords = local.keywords;
+  if (!essay.format && local.format) essay.format = local.format;
+}
+
 export interface ImportResult {
   /** Items here that differ from the backup and are not known to be older. */
   conflicts: { key: string; label: string }[];
@@ -282,7 +289,10 @@ export const importBackup = (records: Records, replace?: ReadonlySet<string>): P
         const local = locals[i];
         // A comment that is gone from the text the writer keeps was removed there on purpose.
         if (!local) return !(table === 'comments' && keptEssays.has(row.essayId!));
-        if (table === 'essays') localEssays.set(local.id, local as Essay);
+        if (table === 'essays') {
+          localEssays.set(local.id, local as Essay);
+          keepDetails(row as Essay, local as Essay);
+        }
         if (isSame(table, local, row)) return false;
         if (row.updatedAt! > local.updatedAt!) return true;
         const key = `${table}:${row.id}`;
@@ -302,11 +312,6 @@ export const importBackup = (records: Records, replace?: ReadonlySet<string>): P
       const local = localEssays.get(essay.id);
       if (essay.folderId && !folders.has(essay.folderId)) essay.folderId = null;
       if (!local) continue;
-      // A newer text says nothing about details that its backup does not have.
-      if (essay.updatedAt > local.updatedAt) {
-        if (!essay.keywords?.length && local.keywords) essay.keywords = local.keywords;
-        if (!essay.format && local.format) essay.format = local.format;
-      }
       if (JSON.stringify(local.doc) !== JSON.stringify(essay.doc)) await createVersion(essay.id, local.doc, 'Before importing a backup');
       // Tells a tab that has this essay open that its text is no longer the stored one.
       essay.revision = local.revision + 1;

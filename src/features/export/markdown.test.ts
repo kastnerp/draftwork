@@ -172,6 +172,23 @@ describe('readMarkdown', () => {
     const doc = read(`Text[^1] and [a link](${A}).\n\n[^1]: See ![a map](${B}).\n\n[unused]: ${A}`);
     expect([doc.textContent, doc.firstChild!.child(1).attrs.text]).toEqual(['Text and a link.', 'See a map.']);
     expect(pictured(`Text[^1] and [a link](${A}).\n\n[^1]: See ![a map](${B}).\n\n[unused]: ${A}`).unread).toBe(3);
+    const long = A + 'A'.repeat(1000);
+    expect(pictured(`\`${long}\` <a href="${long}">b</a>`)).toEqual({ lines: [`paragraph: ${long} <a href="">b</a>`], unread: 1 });
+  });
+
+  it('finds pictures however they are written', () => {
+    const drawing = "data:image/svg+xml,%3Csvg%20transform=rotate(4)%3E";
+    expect(pictured(`<img alt="Growth > 5%" src="${A}">\n\n![b](${B} =100x200)\n\n![c](${drawing})\n\n![][d] ![][e]\n\n> [d]: ${A}\n\n[e]:\n  <${B}>`)).toEqual({
+      lines: [`${A}|Growth > 5%|`, `${B}|b|`, `${drawing}|c|`, `${A}||`, `${B}||`],
+      unread: 0,
+    });
+  });
+
+  it('takes the title from a heading that a picture stands above or in', () => {
+    for (const text of [`![a](${A})\n\n# Title\n\nText.`, `# ![a](${A}) Title\n\nText.`]) {
+      expect(readMarkdown(text).title).toBe('Title');
+      expect(pictured(text).lines).toEqual([`${A}|a|`, 'paragraph: Text.']);
+    }
   });
 });
 

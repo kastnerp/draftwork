@@ -44,10 +44,10 @@ The corkboard takes the place of the text: one card per section with its title, 
 
 ### Produce
 Distraction-free editor. Slash menu for block type, bubble toolbar for formatting, find and replace, word-goal indicator.
-Full screen, from any step: only the text is left, on the whole screen where the browser allows it. A button there keeps the line being typed in the middle, and the choice is remembered. Esc, the button, the shortcut or opening a tool ends it.
+Full screen, from any step: only the text is left, on the whole screen where the browser allows it. A button there keeps the line being typed in the middle, and the choice is remembered. Esc, the button, the shortcut or opening a tool ends it. If a save fails, "Not saved" and "Try again" appear beside the buttons. A click into commented text opens nothing there, and Rewrite does not dim the text.
 
 ### Pictures
-Added from the slash menu, by pasting or by dropping files. Each has a caption and a description for people who cannot see it. Pictures are made smaller than 2000 pixels before they are stored, in this browser. They are part of backups and of every export.
+Added from the slash menu, by pasting or by dropping files. Each has a caption and a description for people who cannot see it. Pictures are made smaller than 2000 pixels before they are stored, in this browser. Pictures in use are part of backups and of every export. The writer can go on while pictures are prepared: the cursor stays, and leaving the essay waits for them. Exports leave out spaces and line breaks at the ends of captions and descriptions.
 
 ### Rewrite
 All sentences grouped by paragraph. Click a sentence to open it; the editor dims everything except that sentence.
@@ -73,7 +73,7 @@ Select text, pick a category (General, Ideas, Organization, Voice, Word choice, 
 
 ### Versions
 Save a named version, automatic versions before destructive actions, preview, restore. Restoring first saves the current state.
-Compare a version with the text now: added and removed words are marked, moved paragraphs are labelled, and longer unchanged stretches are folded. Changes to styles, statuses and colours are not shown.
+Compare a version with the text now: added and removed words are marked, moved paragraphs are labelled, and longer unchanged stretches are folded. Changes to summaries, keywords, styles, statuses and colours are not shown.
 
 ### References
 Library with add, edit, delete, tags, search and BibTeX paste import. Insert a citation with a page locator. Bibliography in APA 7, MLA 9 and Chicago author-date, with the correct in-text form for each.
@@ -81,18 +81,20 @@ Library with add, edit, delete, tags, search and BibTeX paste import. Insert a c
 ### Export and import
 Export DOCX, Markdown, LaTeX, and PDF through the browser's print view, with footnotes, pictures and bibliography. Full backup export and import as one JSON file.
 - Page format per essay, for Word, PDF and LaTeX: font, size, line spacing, title page with lines under the title, page numbers.
-- LaTeX is written with BibLaTeX citations and the sources inside the file; with pictures it is a .zip with an images folder.
-- Import Markdown, LaTeX or plain text. The .bib file and pictures of a LaTeX file are chosen together with it; only the sources it cites join the library. Formulas and program code stay as LaTeX, tables become lines of text, and a message names what was not found.
+- LaTeX is written with BibLaTeX citations and the sources inside the file; with pictures it is a .zip with an images folder. The file asks for LuaLaTeX when the text has signs that pdfLaTeX cannot print.
+- Import Markdown, LaTeX or plain text. The .bib file and pictures of a LaTeX file are chosen together with it; only the sources it cites join the library, also those cited only in a footnote or by author and year. Formulas, numbers with units (siunitx) and program code stay as LaTeX, tables become lines of text with their pictures behind the row, and a message names what was not found.
+- Pictures held inside a Markdown file come in wherever they stand, and the text around one is split into blocks of its own. An italic line right below a picture, after a hard line break, becomes its caption. A message counts pictures that have no place, for example in a footnote. In code their addresses stay as text.
+- When a backup's text replaces an essay, keywords and page format set here stay if the backup has none.
 
 ## Home
 Recent, Starred, All, folders (nested), saved lists, Notes, References, Trash. Search across names, keywords and text. Status, star, rename, move to folder, trash.
 A saved list looks for essays, sections or both with chosen statuses and keywords, for example everything that is still to do or a draft. It is always up to date.
-Trash keeps items until the user deletes them; permanent delete asks first. Deleting a folder offers to keep its essays or trash them.
+Trash keeps items until the user deletes them; permanent delete asks first and also deletes the pictures only that essay used. Deleting a folder offers to keep its essays or trash them.
 
 ## Shortcuts
-Ctrl+Alt+L / P / W / R open Outline / Produce / Rewrite / Reorder. Ctrl+Alt+F full screen. Cmd/Ctrl+Alt+O new outline topic. In Rewrite: Enter new variant, Alt+Enter choose, Cmd/Ctrl+Enter next sentence, Cmd/Ctrl+Shift+Enter previous. Alt+Shift+L save for later, Alt+Shift+N add note, Alt+Shift+M mark for review. Shown in a help dialog.
+Ctrl+Alt+L / P / W / R open Outline / Produce / Rewrite / Reorder. Ctrl+Alt+F full screen. Cmd/Ctrl+Alt+O new outline topic. In Rewrite: Enter new variant, Alt+Enter choose, Cmd/Ctrl+Enter next sentence, Cmd/Ctrl+Shift+Enter previous. Alt+Shift+L save for later, Alt+Shift+N add note, Alt+Shift+M mark for review; these three do nothing while the corkboard is open. Shown in a help dialog.
 
 ## Non-negotiables
-- No data loss: debounced autosave, flushed on tab hide and on leaving the essay; a failed save is shown, never swallowed. Two tabs on one essay must not silently overwrite each other.
+- No data loss: debounced autosave, flushed on tab hide and on leaving the essay; a failed save is shown, never swallowed, and the browser keeps a copy for the next visit; a full storage is named, and unused pictures can be removed to make room. Two tabs on one essay must not silently overwrite each other.
 - Imported and pasted content goes through the schema; never inject raw HTML. Links allow http, https and mailto only.
 - Keyboard-operable tools and drag alternatives, visible focus, labelled controls, dark and light themes, usable at 1280px wide and readable on a phone.

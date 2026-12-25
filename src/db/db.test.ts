@@ -71,10 +71,33 @@ describe('Autosave', () => {
     vi.spyOn(db.essays, 'update').mockRejectedValueOnce(new Error('Quota exceeded'));
     tab.type('Precious.');
     expect(await tab.save.flush()).toBe(false);
-    expect(tab.states.at(-1)).toEqual({ status: 'error', message: 'Quota exceeded', full: false });
+    expect(tab.states.at(-1)).toEqual({ status: 'error', message: 'Quota exceeded', full: false, revision: 0 });
     expect(tab.save.dirty).toBe(true);
     expect(await tab.save.flush()).toBe(true);
     expect(await textOf(essay.id)).toBe('Precious.');
+  });
+
+  it('leaves what it cannot save to the draft once the essay is closed', async () => {
+    const essay = await openEssay();
+    const tab = openTab(essay);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const update = vi.spyOn(db.essays, 'update').mockRejectedValue(new Error('Broken'));
+    tab.type('Precious.');
+    const flush = vi.spyOn(tab.save, 'flush');
+    const triesAgain = async () => {
+      await flush.mock.results.at(-1)!.value;
+      flush.mockClear();
+      vi.advanceTimersByTime(60_000);
+      return flush.mock.calls.length > 0;
+    };
+    void tab.save.flush();
+    expect(await triesAgain()).toBe(true);
+    tab.save.leave();
+    expect(await triesAgain()).toBe(false);
+    expect(Object.values(localStorage).join()).toContain('Precious.');
+    update.mockRestore();
+    vi.useRealTimers();
+    localStorage.clear();
   });
 
   it('says when storage is full, and keeps a copy where other tabs find its pictures', async () => {

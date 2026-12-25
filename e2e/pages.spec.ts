@@ -295,11 +295,15 @@ test('leaving full screen by its button keeps the line in view', async ({ page }
   await page.getByRole('button', { name: 'Full screen' }).click();
   await page.getByRole('button', { name: 'Keep the line in the middle' }).click();
   await editor(page).locator('p').nth(30).click();
+  const line = () => page.evaluate(() => getSelection()!.getRangeAt(0).getBoundingClientRect().top / innerHeight);
   await page.getByRole('button', { name: 'Leave full screen' }).click();
   await expect(page.getByRole('region', { name: 'Outline' })).toBeVisible();
-  const line = await page.evaluate(() => getSelection()!.getRangeAt(0).getBoundingClientRect().top / innerHeight);
-  expect(line).toBeGreaterThan(0);
-  expect(line).toBeLessThan(1);
+  expect(await line()).toBeGreaterThan(0);
+  expect(await line()).toBeLessThan(1);
+  // The way a window gets its old size back, a moment later.
+  await page.setViewportSize({ width: 1000, height: 300 });
+  await expect.poll(line).toBeLessThan(1);
+  expect(await line()).toBeGreaterThan(0);
 });
 
 test('full screen from Rewrite dims nothing', async ({ page }) => {

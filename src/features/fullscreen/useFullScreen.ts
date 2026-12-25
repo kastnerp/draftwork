@@ -25,7 +25,17 @@ export function useFullScreen(getView: () => EditorView, on: boolean, leave: () 
     const view = getView();
     // The room above and below the text has just changed. After a click on a button the text does not have the focus.
     if (active.current) centreCursor(view);
-    else if (wasActive || view.hasFocus()) view.dispatch(view.state.tr.scrollIntoView());
+    else if (wasActive || view.hasFocus()) {
+      const scroll = () => void (view.isDestroyed || view.dispatch(view.state.tr.scrollIntoView()));
+      scroll();
+      // The browser gives the window its old size only after this.
+      window.addEventListener('resize', scroll);
+      const timer = setTimeout(() => window.removeEventListener('resize', scroll), 2000);
+      return () => {
+        clearTimeout(timer);
+        window.removeEventListener('resize', scroll);
+      };
+    }
   }, [getView, on, centred]);
 
   useEffect(() => {

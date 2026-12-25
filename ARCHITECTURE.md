@@ -57,12 +57,12 @@ Everything outside `features` belongs to the foundation. Home must keep a button
 - `snapshot(reason, name?)`: stores a Version. `await` it before a destructive step, then act.
 - `replaceDoc(json)`: replaces the text as one undo step; for restoring a version. Call `snapshot` first. It touches only what differs (`core/diff.ts`), so undo and cursors in the rest keep working.
 - `showText()`: leaves the corkboard. The editor stays mounted behind it, but hidden, so call this before anything that scrolls to the text.
-- `full`: full screen, `{ on, set, centred, setCentred }`. Opening a tool ends it.
-- `flush()`: saves now; resolves to false on failure. `saveState` drives the indicator.
+- `full`: full screen, `{ on, set, centred, setCentred }`. Opening a tool ends it. The panels stay mounted behind it, so a panel that changes how the text looks must stop while `full.on` (see `RewritePanel`).
+- `flush()`: saves now; resolves to false on failure. `saveState` drives `SaveIndicator`, which is in the top bar and, in full screen, beside the buttons of `ProduceTools`.
 
 Hooks: `useDoc()` re-renders on text changes only. `useActiveSentence()`, and `useActiveItemId()` in `features/reorder`, follow the cursor; the cursor is the one shared idea of "active", so do not keep another. `useCitationStyle()` also works outside an essay.
 
-Shared actions (`src/workspace/actions.ts`): `saveForLater(ws, passage)`, `addNote(ws, passage)`, `toggleReview(ws, sentences)`. A passage is `{ sentences }` or `{ blockIds }`; a section is its topic id plus all item ids. Alt+Shift+L/N/M already call them for the active sentence.
+Shared actions (`src/workspace/actions.ts`): `saveForLater(ws, passage)`, `addNote(ws, passage)`, `toggleReview(ws, sentences)`. A passage is `{ sentences }` or `{ blockIds }`; a section is its topic id plus all item ids. Alt+Shift+L/N/M already call them for the active sentence, except on the corkboard.
 
 Focus: a panel item that goes away must hand the focus on, or a keyboard user starts again at the top of the page. `src/workspace/focus.ts` has `leaveListItem()` (call it before removing the item) and `keepFocus(editor)` (after a change that may have removed the focused element). `RightPanel` takes the focus when it opens, unless the writer is in the text, and gives it back to its rail button.
 
@@ -95,7 +95,7 @@ Positions are absolute document positions. A `Sentence` is a snapshot: functions
 
 `stats.ts`: `docStats(doc)` (topics, citations and footnotes excluded), `countWords(text)`. `readability.ts`: `readability(doc, target)` (grade and issues, cached per paragraph); its word lists are in `wording.ts`. `links.ts`: `normalizeLink(input)` for link fields, `isSafeUrl(url)`.
 
-`images.ts`: `insertImages(state, imageIds, afterBlockId)`, `setImageText(state, pos, { caption, alt })`. `compare.ts`: `compareDocs(before, after)` gives rows of same, added and removed words; blocks are matched by id, so moved ones are recognised.
+`images.ts`: `insertImages(state, imageIds, afterBlockId, stay?)` (the cursor goes to the text below the last picture, or stays where it is with `stay`), `setImageText(state, pos, { caption, alt })`. `compare.ts`: `compareDocs(before, after)` gives rows of same, added and removed words; blocks are matched by id, so moved ones are recognised. New and deleted paragraphs that share few words with the others are left out of the word comparison and shown whole. Added and removed words are counted with `countWords`.
 
 ### What the integrity plugin guarantees after every edit
 
@@ -104,7 +104,7 @@ Positions are absolute document positions. A `Sentence` is a snapshot: functions
 - Typing in or right at a rewritten sentence belongs to it; a new sentence typed next to it does not. Typing over it, or deleting and retyping it in place, keeps its variants.
 - Splitting keeps the variants on both halves; joining them again gives one. Joining two rewritten sentences keeps both as separate units.
 
-Backspace and Delete never join a topic with the text below it (`OutlineTopic` in `editor/nodes.ts`): a topic holds plain text only and is not exported.
+Backspace and Delete never join a topic with the text below it (`OutlineTopic` in `editor/nodes.ts`): a topic holds plain text only and is not exported. They also do nothing where they would take away a topic with a summary, status or keywords. Shift+Delete, and Ctrl+K on a Mac, are bound to the same commands, because the browser would delete by itself. Enter inside a title starts a new topic with the same colour and no other details.
 
 Deleting a rewritten sentence and moving on does delete its variants; undo brings them back.
 
@@ -118,11 +118,11 @@ Marks in the DOM: `[data-comment=id]`, `[data-review]`, `[data-rewrite]`, blocks
 
 ## Data
 
-Use `db/repo.ts` for writes and `useLiveQuery` for reads; it also updates across tabs. `saveEssayDoc` is only for `Autosave`. A comment record's id is its mark's id. Backup and import may use `db` tables directly inside one transaction; when replacing an essay's `doc`, raise `revision` so open tabs notice.
+Use `db/repo.ts` for writes and `useLiveQuery` for reads; it also updates across tabs. `saveEssayDoc` is only for `Autosave`. A comment record's id is its mark's id. Backup and import may use `db` tables directly inside one transaction; when replacing an essay's `doc`, raise `revision` so open tabs notice. A backup is written as a Blob with one row per line. `readBackup(file)` reads a file that is too long for one string line by line, so keep that layout.
 
-Autosave: 600 ms after the last change, on tab hide, and before any route change. A route change waits for the save; if it fails the writer is asked. On tab hide a copy also goes to `localStorage`, under a key of this tab. When the essay opens again the newest one is picked up, and any others become Versions. Saves carry the revision they started from. If another tab saved first, this tab's text becomes a Version, the stored text is loaded and the writer is told.
+Autosave: 600 ms after the last change, on tab hide, and before any route change. A route change waits for the save; if it fails the writer is asked. On tab hide, and when a save fails, a copy also goes to `localStorage`, under a key of this tab (`draftPrefix` in `db/db.ts`). Once the page is left, that copy takes the place of further tries. Copies of essays that are gone are removed. When the essay opens again the newest one is picked up, and any others become Versions. Saves carry the revision they started from. If another tab saved first, this tab's text becomes a Version, the stored text is loaded and the writer is told. When storage is full (`isStorageFull(error)`, which looks inside Dexie's own errors), the save indicator offers to delete unused pictures; the open text then counts in place of the stored one, unless another tab has saved since.
 
-Pictures: the text holds only an `imageId`; the picture is in the `images` table and never changes. `getImages(doc)` reads those of a text.
+Pictures: the text holds only an `imageId`; the picture is in the `images` table and never changes. `getImages(doc)` reads those of a text. An import returns its pictures by that id: `importEssay` stores those the text uses and counts the others as not read. A picture that no essay, note, version or unsaved copy holds is deleted at a page load at least a day after a page load first found it unused (the times are in `localStorage`; saving a text with it starts the day again), so one that was cut can still be pasted. Deleting an essay for good deletes the pictures only it and its versions used, at once. `usedImages` and `unusedImages` in `db/images.ts` are the one search for this.
 
 Notes: write with `saveNote(id, patch)` and read with `useNotes()`. An edit that could not be stored stays in memory, shows up in `useNotes()` and in the save indicator, and is tried again; closing the tab asks first.
 

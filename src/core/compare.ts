@@ -1,7 +1,7 @@
 import type { Node } from '@tiptap/pm/model';
 import { countWords } from './stats';
 
-/** A word or a sign, with the space before it. Citations, notes and pictures are one token each. */
+/** A word or a sign, with the space before it. Citations, notes and pictures are one token each, and have only the space. */
 export interface Token {
   key: string;
   text: string;
@@ -52,10 +52,10 @@ function blocksOf(doc: Node): Block[] {
     const isPicture = node.type.name === 'image';
     if (!node.isTextblock && !isPicture) return true;
     const tokens: Token[] = [{ key: BREAK, text: '', isWord: false, node }];
-    const atom = (inline: Node) => tokens.push({ key: JSON.stringify([inline.type.name, { ...inline.attrs, id: null }]), text: '', isWord: false, node: inline });
-    if (isPicture) atom(node);
     // Styles and comments cut the text into pieces, also inside a word.
     let run = '';
+    const atom = (inline: Node, text = '') => tokens.push({ key: JSON.stringify([inline.type.name, { ...inline.attrs, id: null }]), text, isWord: false, node: inline });
+    if (isPicture) atom(node);
     const endRun = () => {
       for (const [text, , word] of run.matchAll(/\s*(([\p{L}\p{N}\p{M}]+(?:['’.,-][\p{L}\p{N}\p{M}]+)*)|\S)/gu)) {
         tokens.push({ key: text.trim(), text, isWord: word !== undefined && node.type.name !== 'outlineTopic' });
@@ -66,8 +66,9 @@ function blocksOf(doc: Node): Block[] {
       if (inline.isText) run += inline.text;
       else if (inline.type.name === 'hardBreak') run += ' ';
       else {
+        const space = run.match(/\s*$/)![0];
         endRun();
-        atom(inline);
+        atom(inline, space);
       }
     });
     endRun();
@@ -266,9 +267,12 @@ export function compareDocs(before: Node, after: Node): Comparison {
     let out = new Set([...gone.filter((block) => isAlone(block, nowKeys)), ...fresh.filter((block) => isAlone(block, oldKeys))]);
     const rest = (blocks: Block[]) => blocks.flatMap((block) => (out.has(block) ? [] : block.tokens));
     let steps = diff(rest(passage.old), rest(passage.now));
-    if (steps.filter(({ change }) => change !== 'same').length > LIMIT) {
+    const size = () => steps.filter(({ change }) => change !== 'same').length + [...out].reduce((sum, block) => sum + block.tokens.length, 0);
+    const first = { out, steps, size: size() };
+    if (first.size > LIMIT) {
       out = new Set([...gone, ...fresh]);
       steps = diff(rest(passage.old), rest(passage.now));
+      if (size() >= first.size) ({ out, steps } = first);
     }
     const items = settle(putBack(putBack(steps, passage.old, out, 'removed'), passage.now, out, 'added'));
     for (let from = 0; from < items.length; ) {
@@ -282,7 +286,10 @@ export function compareDocs(before: Node, after: Node): Comparison {
   }
   // The first word of a paragraph has no space before it, but can now stand behind words that were removed.
   const firsts = new Set([...old, ...now].map((block) => block.tokens[1]));
-  const text = (part: Part) => part.tokens.map((t) => (firsts.has(t) ? ' ' : '') + t.text).join('');
+  for (const { parts } of rows) {
+    parts.forEach((part, i) => (part.tokens = part.tokens.map((t, j) => ((i || j) && firsts.has(t) ? { ...t, text: ` ${t.text}` } : t))));
+  }
+  const text = (part: Part) => part.tokens.map((t) => t.text).join('');
   const parts = rows.flatMap((row) => (row.type === 'outlineTopic' ? [] : row.parts));
   const count = (change: Change) => parts.reduce((sum, part) => sum + (part.change === change ? countWords(text(part)) : 0), 0);
   return { rows, added: count('added'), removed: count('removed'), moved: rows.filter((row) => row.moved).length };

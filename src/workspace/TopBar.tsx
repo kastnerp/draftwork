@@ -113,7 +113,7 @@ export function SaveIndicator() {
     if (full) {
       // The unsaved copy in localStorage must have the text of now, or it holds pictures that are gone from it.
       await flush();
-      removed = await deleteUnusedImages(essay.id, [editor.getJSON(), ...(notes?.values() ?? [])]);
+      removed = await deleteUnusedImages(essay.id, saveState.status === 'error' ? saveState.revision : essay.revision, [editor.getJSON(), ...(notes?.values() ?? [])]);
     }
     const [isSaved] = await Promise.all([flush(), retryNotes()]);
     if (full && !removed && (!isSaved || isNoteStorageFull())) toast(`There are no unused pictures. ${advice}`, { tone: 'error' });

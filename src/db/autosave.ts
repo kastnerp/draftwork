@@ -2,11 +2,11 @@ import type { Node } from '@tiptap/pm/model';
 import { newId } from '../core/id';
 import { docStats } from '../core/stats';
 import type { DocJSON } from '../editor/schema';
-import { isStorageFull } from './db';
+import { draftPrefix, isStorageFull } from './db';
 import { createVersion, getEssay, saveEssayDoc, updateVersion } from './repo';
 import type { Essay } from './types';
 
-export type SaveState = { status: 'saved' | 'saving' } | { status: 'error'; message: string; full: boolean };
+export type SaveState = { status: 'saved' | 'saving' } | { status: 'error'; message: string; full: boolean; revision: number };
 
 export interface AutosaveHost {
   onState(state: SaveState): void;
@@ -32,6 +32,9 @@ export class Autosave {
   private readonly draftKey: string;
   /** The last save did not succeed. */
   failing = false;
+  /** localStorage has what could not be saved. */
+  hasDraft = false;
+  private left = false;
 
   constructor(
     private essay: Essay,
@@ -72,8 +75,14 @@ export class Autosave {
     void this.flush();
   }
 
+  /** The essay is no longer on screen. From here on its draft holds what cannot be saved, and the next visit goes on from there. */
+  leave(): void {
+    this.left = true;
+    void this.flush();
+  }
+
   private keepDraft(): void {
-    writeDraft(this.draftKey, { revision: this.revision, doc: this.doc.toJSON() });
+    this.hasDraft = writeDraft(this.draftKey, { revision: this.revision, doc: this.doc.toJSON() });
   }
 
   /** The stored essay changed. Follows it when this tab has nothing unsaved; otherwise the next save finds the conflict. */
@@ -112,8 +121,8 @@ export class Autosave {
       this.failing = true;
       // Another tab may delete unused pictures to make room, and must find the ones in this text.
       this.keepDraft();
-      this.host.onState({ status: 'error', message: error instanceof Error ? error.message : String(error), full: isStorageFull(error) });
-      this.schedule(RETRY);
+      this.host.onState({ status: 'error', message: error instanceof Error ? error.message : String(error), full: isStorageFull(error), revision: this.revision });
+      if (!this.left || !this.hasDraft) this.schedule(RETRY);
       return false;
     }
     this.failing = false;
@@ -136,14 +145,13 @@ interface Draft {
   doc: DocJSON;
 }
 
-/** Each tab writes a key of its own behind this, so tabs cannot erase each other's text. */
-const draftPrefix = (essayId: string) => `draftwork:unsaved:${essayId}`;
-
-function writeDraft(key: string, draft: Draft): void {
+/** False when there is no room for it. */
+function writeDraft(key: string, draft: Draft): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(draft));
+    return true;
   } catch {
-    // Storage is full: the IndexedDB save that follows is the real one, this copy only covers a closing tab.
+    return false;
   }
 }
 

@@ -1,6 +1,6 @@
 import type { Node } from '@tiptap/pm/model';
 import { newId } from '../core/id';
-import { db } from './db';
+import { db, draftPrefix } from './db';
 import type { StoredImage } from './types';
 
 export const getImage = (id: string) => db.images.get(id);
@@ -34,10 +34,12 @@ export async function unusedImages(ids: string[], open: object[] = [], essayId?:
 
 const allIds = () => db.images.toCollection().primaryKeys();
 
-/** Makes room when storage is full. Returns how many pictures went. */
-export const deleteUnusedImages = (essayId: string, open: object[]): Promise<number> =>
+/** Makes room when storage is full. `revision` is the stored one that the open text goes on from. Returns how many pictures went. */
+export const deleteUnusedImages = (essayId: string, revision: number, open: object[]): Promise<number> =>
   db.transaction('rw', db.images, db.essays, db.notes, db.versions, async () => {
-    const unused = await unusedImages(await allIds(), open, essayId);
+    // Another tab may have saved this essay since. Then its text counts too.
+    const isOurs = (await db.essays.get(essayId))?.revision === revision;
+    const unused = await unusedImages(await allIds(), open, isOurs ? essayId : undefined);
     await db.images.bulkDelete(unused);
     return unused.length;
   });
@@ -46,11 +48,27 @@ export const deleteUnusedImages = (essayId: string, open: object[]): Promise<num
 const UNUSED = 'draftwork:unused-pictures';
 const DAY = 24 * 60 * 60 * 1000;
 
+/** A text that holds these pictures was saved, so their day starts again. */
+export function markUsed(text: object): void {
+  const stored = localStorage.getItem(UNUSED);
+  if (!stored || stored === '{}') return;
+  const since = JSON.parse(stored);
+  for (const id of imageIds(JSON.stringify(text))) delete since[id];
+  localStorage.setItem(UNUSED, JSON.stringify(since));
+}
+
+/** Removes the unsaved copies of an essay that is gone. Nothing could open them again. */
+export function dropDrafts(isGone: (key: string) => boolean): void {
+  for (const key of Object.keys(localStorage)) if (key.startsWith(draftPrefix('')) && isGone(key)) localStorage.removeItem(key);
+}
+
 /** Deletes pictures that have been unused for a day. Until then, one that was cut can still be pasted. */
 export const sweepImages = () =>
   db.transaction('rw', db.images, db.essays, db.notes, db.versions, async () => {
     const since: Record<string, number> = JSON.parse(localStorage.getItem(UNUSED) ?? '{}');
     const waiting: typeof since = {};
+    const essays = new Set(await db.essays.toCollection().primaryKeys());
+    dropDrafts((key) => !essays.has(key.slice(draftPrefix('').length).split(':')[0]));
     for (const id of await unusedImages(await allIds())) {
       if (Date.now() - since[id] >= DAY) await db.images.delete(id);
       else waiting[id] = since[id] ?? Date.now();

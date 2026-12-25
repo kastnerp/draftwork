@@ -43,7 +43,8 @@ test('deleting at the edge of a topic keeps the text below it whole', async ({ p
     await expect(editor(page).locator('p [data-comment]')).toHaveCount(1);
     await expect(editor(page).getByRole('note')).toHaveCount(1);
   };
-  for (const key of ['Delete', 'Alt+Delete']) {
+  const mac = process.platform === 'darwin';
+  for (const key of ['Delete', 'Alt+Delete', 'Shift+Delete', ...(mac ? ['Control+k'] : [])]) {
     await page.keyboard.press('End');
     await page.keyboard.press(key);
     await whole();
@@ -70,7 +71,7 @@ test('no deleting key takes a topic with details along, and Enter does not copy 
   const press = async (...keys: string[]) => {
     for (const key of keys) await page.keyboard.press(key);
   };
-  await press('End', 'Delete', 'ArrowRight', 'Backspace', 'Alt+Backspace');
+  await press('End', 'Delete', 'Shift+Delete', 'ArrowRight', 'Backspace', 'Alt+Backspace');
   await expect(cards).toHaveText(['Ab', 'C']);
   // Without a title they look like empty lines.
   await press('Delete', 'Delete', 'Backspace', 'ArrowRight', 'Backspace');
@@ -380,7 +381,8 @@ test('the keyboard is never left without a place', async ({ page }) => {
   await expect(notes.getByRole('button', { name: 'New note' })).toBeFocused();
   for (const title of ['First', 'Second']) {
     await notes.getByRole('button', { name: 'New note' }).click();
-    await expect(notes.getByRole('textbox', { name: 'Note title' })).toHaveValue('');
+    // Only once the new note is open. Until then, this could still be the one before.
+    await expect(notes.getByRole('textbox', { name: 'Note text' })).toBeFocused();
     await notes.getByRole('textbox', { name: 'Note title' }).fill(title);
   }
   await notes.getByRole('button', { name: 'Close note' }).press('Enter');

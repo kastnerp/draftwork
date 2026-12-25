@@ -208,9 +208,11 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
         (await saver.flush()) ||
         confirm({
           title: 'Leave without saving?',
-          body: 'The last changes could not be saved. They are lost if you leave now.',
+          body: saver.hasDraft
+            ? 'The last changes could not be saved. This browser keeps a copy and tries again when you open the essay.'
+            : 'The last changes could not be saved. They are lost if you leave now.',
           confirmLabel: 'Leave',
-          danger: true,
+          danger: !saver.hasDraft,
         })
       );
     });
@@ -230,7 +232,7 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('beforeunload', onBeforeUnload);
       setLeaveGuard(null);
-      void saver.flush();
+      saver.leave();
     };
   }, [actions, editor, initial, recovered]);
 

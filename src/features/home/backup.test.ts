@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cite, image, p, rewrite, stateOf, t, topic } from '../../core/__tests__/helpers';
 import { variantsOf } from '../../core/rewrites';
 import { sentenceBlocks } from '../../core/sentences';
-import { db } from '../../db/db';
+import { db, draftPrefix } from '../../db/db';
 import { addImage, deleteUnusedImages, sweepImages } from '../../db/images';
 import * as repo from '../../db/repo';
 import { parseDoc, type DocJSON } from '../../editor/schema';
@@ -233,6 +233,9 @@ describe('importing over existing work', () => {
       tamper((f) => Object.assign(f.essays[0], { updatedAt: f.essays[0].updatedAt + 1000, keywords: undefined, format: undefined }, change));
     expect((await importBackup((await readBackup(await backup({}))).records)).conflicts).toEqual([]);
     expect(await repo.getEssay(id)).toMatchObject({ keywords: ['rivers'], format: { font: 'Georgia', titlePage: true } });
+    // The same file again: both texts have the same date now.
+    expect((await importBackup((await readBackup(await backup({ updatedAt: (await repo.getEssay(id))!.updatedAt }))).records)).conflicts).toEqual([]);
+    expect(await repo.getEssay(id)).toMatchObject({ keywords: ['rivers'] });
     await importBackup((await readBackup(await backup({ keywords: ['lakes'], format: { size: 14 } }))).records);
     expect(await repo.getEssay(id)).toMatchObject({ keywords: ['lakes'] });
     expect((await repo.getEssay(id))!.format).toEqual({ size: 14 });
@@ -294,7 +297,11 @@ describe('stored pictures', () => {
     await repo.saveEssayDoc(id, docOf('Cut again.'), 2, 2);
     expect(await after(2)).toEqual(['a']);
     expect(await after(23)).toEqual(['a']);
-    expect(await after(1)).toEqual([]);
+    // No sweep sees it in use this time.
+    await repo.saveEssayDoc(id, withPictures('a'), 1, 3);
+    await repo.saveEssayDoc(id, docOf('And again.'), 2, 4);
+    expect(await after(2)).toEqual(['a']);
+    expect(await after(24)).toEqual([]);
     vi.useRealTimers();
   });
 
@@ -304,8 +311,14 @@ describe('stored pictures', () => {
     await repo.createVersion(id, withPictures('old', 'shared', 'noted'), 'Test');
     await repo.createEssay({ doc: withPictures('shared') });
     await repo.createNote({ body: withPictures('noted') });
+    // An unsaved copy goes with its essay, and does not hold pictures any more.
+    localStorage.setItem(`${draftPrefix(id)}:x`, JSON.stringify({ doc: withPictures('own') }));
+    localStorage.setItem(`${draftPrefix('other')}:x`, '{}');
     await repo.deleteEssay(id);
     expect(await stored()).toEqual(['cut', 'noted', 'shared']);
+    expect(Object.keys(localStorage).filter((key) => key.startsWith(draftPrefix('')))).toEqual([`${draftPrefix('other')}:x`]);
+    await sweepImages();
+    expect(Object.keys(localStorage).filter((key) => key.startsWith(draftPrefix('')))).toEqual([]);
     const { records } = await readBackup(await createBackup());
     expect(records.images.map((i) => i.id)).toEqual(['noted', 'shared']);
   });
@@ -315,8 +328,13 @@ describe('stored pictures', () => {
     const id = await repo.createEssay({ doc: withPictures('stored') });
     await repo.createEssay({ doc: withPictures('elsewhere') });
     localStorage.setItem('draftwork:unsaved:x', JSON.stringify({ doc: withPictures('draft') }));
-    expect(await deleteUnusedImages(id, [withPictures('open'), { body: withPictures('noted') }])).toBe(1);
+    expect(await deleteUnusedImages(id, 0, [withPictures('open'), { body: withPictures('noted') }])).toBe(1);
     expect(await stored()).toEqual(['draft', 'elsewhere', 'noted', 'open']);
+    // Another tab has saved this essay since, with a picture that is not in the text here.
+    await add('theirs');
+    await repo.saveEssayDoc(id, withPictures('theirs'), 1, 0);
+    expect(await deleteUnusedImages(id, 0, [withPictures('open')])).toBe(1);
+    expect(await stored()).toEqual(['draft', 'elsewhere', 'open', 'theirs']);
     localStorage.clear();
   });
 });

@@ -23,6 +23,9 @@ db.version(1).stores({
 
 db.version(2).stores({ images: 'id', lists: 'id' });
 
+/** Each tab writes a key of its own behind this in localStorage, so tabs cannot erase each other's text. */
+export const draftPrefix = (essayId: string) => `draftwork:unsaved:${essayId}`;
+
 /** Whether a write failed because the browser has no room left. Dexie wraps that in errors of its own. */
 export function isStorageFull(error: unknown): boolean {
   const { name, inner, failures } = (error ?? {}) as { name?: string; inner?: unknown; failures?: unknown[] };

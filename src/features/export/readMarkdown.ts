@@ -19,12 +19,20 @@ const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
 const QUOTE = /^ {0,3}> ?/;
+const QUOTES = /^(?: {0,3}> ?)+/;
 const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*/;
+/** A picture inside the text. Not every one is in base64: drawings are often written out. */
+const DATA = /data:image\/(?:[\w.+;=-]+;base64,[\w+/=]+|(?![\w.+;=-]*;base64,)[\w.+;=-]+,(?:[^\s"'`()<>[\]\\]|\([^\s"'`()<>[\]\\]*\))+)/gi;
 /** Stands for a data address while the text is read. */
 const PICTURE = 'draftwork-picture:([\\da-f-]{36})';
 /** "[image1]: <data:...>" at the end of the file, which "![][image1]" in the text refers to. */
 const NAMED_PICTURE = new RegExp(`^ {0,3}\\[(?!\\^)([^\\]]+)\\]:\\s*<?${PICTURE}>?(?:\\s+["'(].*)?\\s*$`);
-const HTML_PICTURE = new RegExp(`^<img\\s[^>]*${PICTURE}[^>]*>`, 'i');
+/** A ">" inside quotes does not end it. */
+const HTML_PICTURE = /^<img\s(?:"[^"]*"|'[^']*'|[^>"'])*>/i;
+/** In code an address is text, however long. */
+const inCode = (code: string) => code.replaceAll('draftwork-picture:', 'draftwork-address:');
+/** Longer addresses outside of code are pictures that could not be placed, not something to read. */
+const READABLE = 200;
 /** Square brackets keep these names apart from those of footnotes. */
 const pictureName = (name: string) => `[${name.trim().toLowerCase()}]`;
 const blank = (line: string) => !line.trim();
@@ -33,7 +41,7 @@ const indentOf = (line: string) => line.match(/^ */)![0].length;
 export function readMarkdown(text: string): ImportedText {
   const pictures = new Map<string, string>();
   // Taken out first: a picture can be millions of characters long.
-  const light = text.replace(/data:image\/[\w.+;=-]+;base64,[\w+/=]+/gi, (src) => {
+  const light = text.replace(DATA, (src) => {
     const id = newId();
     pictures.set(id, src);
     return `draftwork-picture:${id}`;
@@ -41,14 +49,20 @@ export function readMarkdown(text: string): ImportedText {
   const lines = light.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
   const notes = new Map<string, string>();
   const body = takeNotes(lines, notes);
-  // An address that is still text, as in code, is no picture and is written out again.
-  const left = new RegExp(PICTURE, 'g');
-  const json = JSON.stringify(readBlocks(body, notes));
-  const content: DocJSON[] = JSON.parse(json.replace(left, (all, id) => pictures.get(id) ?? all));
-  for (const [, id] of json.matchAll(left)) pictures.delete(id);
-  const [first] = content;
-  const title = first?.type === 'heading' && first.attrs!.level === 1 ? textOf(first) : null;
-  if (title) content.shift();
+  const shown = new Set<string>();
+  const json = JSON.stringify(readBlocks(body, notes)).replace(/draftwork-(picture|address):([\da-f-]{36})/g, (all, kind, id) => {
+    const src = pictures.get(id);
+    if (src === undefined) return all;
+    if (kind === 'picture' && src.length > READABLE) return '';
+    shown.add(id);
+    return src;
+  });
+  for (const id of shown) pictures.delete(id);
+  const content: DocJSON[] = JSON.parse(json);
+  // A picture may stand above the title, or at the start of it.
+  const at = content.findIndex((node) => node.type !== 'image');
+  const title = content[at]?.type === 'heading' && content[at].attrs!.level === 1 ? textOf(content[at]) : null;
+  if (title) content.splice(at, 1);
   return { title, doc: { type: 'doc', content: content.length ? content : [paragraph([])] }, pictures };
 }
 
@@ -66,7 +80,10 @@ function takeNotes(lines: string[], notes: Map<string, string>): string[] {
   let fenced = false;
   for (let i = 0; i < lines.length; i++) {
     if (FENCE.test(lines[i])) fenced = !fenced;
-    const picture = !fenced && lines[i].match(NAMED_PICTURE);
+    const plain = (at: number) => (lines[at] ?? '').replace(QUOTES, '');
+    let picture = !fenced && plain(i).match(NAMED_PICTURE);
+    // The address may stand on the next line.
+    if (!fenced && !picture && (picture = `${plain(i)} ${plain(i + 1)}`.match(NAMED_PICTURE))) i++;
     if (picture) {
       const name = pictureName(picture[1]);
       if (!notes.has(name)) notes.set(name, picture[2]);
@@ -109,7 +126,7 @@ function readBlocks(lines: string[], notes: Map<string, string>): DocJSON[] {
     const fence = line.match(FENCE)?.[1];
     if (fence) {
       const code: string[] = [];
-      for (i++; i < lines.length && !(lines[i].trim().startsWith(fence) && !lines[i].trim().slice(fence.length).replaceAll(fence[0], '')); i++) code.push(lines[i]);
+      for (i++; i < lines.length && !(lines[i].trim().startsWith(fence) && !lines[i].trim().slice(fence.length).replaceAll(fence[0], '')); i++) code.push(inCode(lines[i]));
       i++;
       if (code.some((l) => l.trim())) out.push(paragraph(withBreaks(code.map((l) => (l ? [{ type: 'text', text: l }] : [])))));
       continue;
@@ -242,16 +259,17 @@ function tokenize(text: string, notes: Map<string, string>, links: boolean): Tok
   while (i < text.length) {
     const rest = text.slice(i);
     let hit: RegExpMatchArray | null;
+    let picture: string | undefined;
 
     if ((hit = rest.match(/^(?: {2,}|\\)\n */))) tokens.push({ node: { type: 'hardBreak' }, marks: [] });
     else if ((hit = rest.match(/^ *\n */))) add(' ');
     else if ((hit = rest.match(/^\\([!-/:-@[-`{-~])/))) add(hit[1]);
     else if ((hit = rest.match(/^&(#\d{1,7}|#[xX][\da-fA-F]{1,6}|[a-zA-Z]+);/)) && entity(hit[1]) !== null) add(entity(hit[1])!);
-    else if ((hit = rest.match(/^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/))) add(hit[2].replace(/\n/g, ' ').replace(/^ (.*\S.*) $/, '$1'));
+    else if ((hit = rest.match(/^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/))) add(inCode(hit[2].replace(/\n/g, ' ').replace(/^ (.*\S.*) $/, '$1')));
     else if ((hit = rest.match(/^\[\^([^\]\s]+)\]/)) && notes.has(hit[1])) tokens.push({ node: { type: 'footnote', attrs: { text: notes.get(hit[1]) } }, marks: [] });
     else if (links && (hit = rest.match(/^<([a-z][a-z0-9+.-]*:[^\s<>]*|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/i)) && normalizeLink(hit[1])) {
       tokens.push({ node: { type: 'text', text: hit[1] }, marks: [{ type: 'link', attrs: { href: normalizeLink(hit[1]) } }] });
-    } else if ((hit = rest.match(HTML_PICTURE))) addPicture(hit[1], hit[0].match(/\salt\s*=\s*(["'])(.*?)\1/is)?.[2]);
+    } else if ((hit = rest.match(HTML_PICTURE)) && (picture = hit[0].match(PICTURE)?.[1])) addPicture(picture, hit[0].match(/\salt\s*=\s*(["'])(.*?)\1/is)?.[2]);
     else if ((hit = rest.match(/^<u>/i)) && /<\/u>/i.test(rest)) underline = tokens.push({ marks: [] });
     else if ((hit = rest.match(/^<\/u>/i)) && underline >= 0) {
       for (const token of tokens.slice(underline)) token.marks.push({ type: 'underline' });
@@ -309,7 +327,7 @@ function readLink(text: string, notes: Map<string, string>): { label: string; ur
   }
   const target = text
     .slice(end + 1)
-    .match(/^\(\s*(?:<([^<>\n]*)>|((?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))*))(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)/);
+    .match(/^\(\s*(?:<([^<>\n]*)>|((?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))*))(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?(?:\s+=\d*x\d*)?\s*\)/);
   if (depth) return null;
   const label = text.slice(start, end);
   if (!target) {

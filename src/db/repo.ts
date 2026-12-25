@@ -1,7 +1,7 @@
 import { newId } from '../core/id';
 import { emptyDoc, type DocJSON } from '../editor/schema';
-import { db } from './db';
-import { imageIds, unusedImages } from './images';
+import { db, draftPrefix } from './db';
+import { dropDrafts, imageIds, markUsed, unusedImages } from './images';
 import type { Essay, EssayComment, Folder, Note, Reference, SavedList, Version } from './types';
 
 /* Essays */
@@ -67,6 +67,7 @@ export function saveEssayDoc(id: string, doc: DocJSON, wordCount: number, baseRe
     const revision = baseRevision + 1;
     const status = latest.status === 'not_started' && wordCount > 0 ? 'in_progress' : latest.status;
     await db.essays.update(id, { doc, wordCount, revision, status, updatedAt: Date.now() });
+    markUsed(doc);
     return { status: 'saved', revision };
   });
 }
@@ -93,6 +94,7 @@ export const deleteEssay = (id: string) =>
       .filter((n) => n.links.some((l) => l.essayId === id))
       .modify((n) => void (n.links = n.links.filter((l) => l.essayId !== id)));
     await db.essays.delete(id);
+    dropDrafts((key) => key.startsWith(`${draftPrefix(id)}:`));
     await db.images.bulkDelete(await unusedImages(pictures));
   });
 

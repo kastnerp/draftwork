@@ -6,7 +6,7 @@ import { bold, cite, image, li, note, p, random, stateOf, t, topic, ul } from '.
 const doc = (...content: Parameters<typeof stateOf>) => stateOf(...content).doc;
 const SIGNS = { same: '', added: '+', removed: '-' };
 const show = ({ parts, change, moved, type }: Row) =>
-  `${SIGNS[change]}${moved ? '~' : ''}${type === 'paragraph' ? '' : `${type} `}${parts.map((part) => `${SIGNS[part.change]}{${part.tokens.map((t) => t.text || `<${t.node!.type.name}>`).join('')}}`).join('')}`;
+  `${SIGNS[change]}${moved ? '~' : ''}${type === 'paragraph' ? '' : `${type} `}${parts.map((part) => `${SIGNS[part.change]}{${part.tokens.map((t) => (t.node ? `${t.text}<${t.node.type.name}>` : t.text)).join('')}}`).join('')}`;
 const rows = (a: ReturnType<typeof doc>, b: ReturnType<typeof doc>) => compareDocs(a, b).rows.map(show);
 
 describe('compareDocs', () => {
@@ -51,14 +51,14 @@ describe('compareDocs', () => {
 
   it('takes stray words into larger changes', () => {
     expect(rows(doc(p('a', 'Long rivers carry the cold water of spring.')), doc(p('a', 'Nobody ever asked the people who live here.')))).toEqual([
-      '-{Long rivers carry the cold water of spring}+{Nobody ever asked the people who live here}{.}',
+      '-{Long rivers carry the cold water of spring}+{ Nobody ever asked the people who live here}{.}',
     ]);
   });
 
   it('compares topics, lists, citations, notes and pictures', () => {
     const before = doc(topic('t', 'Plan'), ul('u', li('i', p('a', 'Item', cite('x'), note('Old.')))), image('g', 'River'));
     const after = doc(topic('t', 'New plan'), ul('u', li('i', p('a', 'Item', cite('x', 'y'), note('Old.')))), image('g', 'Lake'));
-    expect(rows(before, after)).toEqual(['outlineTopic -{Plan}+{New plan}', '{Item}-{<citation>}+{<citation>}{<footnote>}', 'image -{<image>}+{<image>}']);
+    expect(rows(before, after)).toEqual(['outlineTopic -{Plan}+{ New plan}', '{Item}-{<citation>}+{<citation>}{<footnote>}', 'image -{<image>}+{ <image>}']);
     expect(compareDocs(before, after)).toMatchObject({ added: 0, removed: 0 });
   });
 
@@ -79,6 +79,8 @@ describe('compareDocs', () => {
       const added = compareDocs(doc(p('a', 'Start.')), doc(p('a', 'Start.'), p('b', text))).added;
       expect(added, text).toBe(docStats(doc(p('b', text))).words);
     }
+    const cited = p('b', 'One ', cite('x'), 'two ', note('N.'), 'three.');
+    expect(compareDocs(doc(p('a', 'Start.')), doc(p('a', 'Start.'), cited)).added).toBe(docStats(doc(cited)).words);
     // "many" begins the paragraph now, so nothing stands before it.
     expect(compareDocs(doc(p('a', 'In fact many rivers are cold.')), doc(p('a', 'many streams flow.')))).toMatchObject({ added: 3, removed: 6 });
   });
@@ -95,6 +97,15 @@ describe('compareDocs', () => {
       expect(compareDocs(before, after)).toMatchObject({ added: 3001, removed: 1 });
       expect(compareDocs(after, before)).toMatchObject({ added: 1, removed: 3001 });
     }
+  });
+
+  it('shows a long passage that was cut out of the middle or put there as just that', () => {
+    const { pick } = random(2);
+    const text = () => Array.from({ length: 100 }, () => pick('the of and in river water cold stone street house people light'.split(' '))).join(' ');
+    const [start, end] = [text(), text()];
+    const [long, short] = [doc(p('a', start), ...Array.from({ length: 25 }, (_, i) => p(`n${i}`, text())), p('z', end)), doc(p('a', `${start} ${end}`))];
+    expect(compareDocs(long, short)).toMatchObject({ added: 0, removed: 2500 });
+    expect(compareDocs(short, long)).toMatchObject({ added: 2500, removed: 0 });
   });
 
   it('holds both texts, whatever was changed', () => {
