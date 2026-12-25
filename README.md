@@ -42,6 +42,16 @@ The app itself contacts no other site, but the domain runs through Cloudflare, w
 
 The site holds no essays. Each visitor's work stays in their own browser, so the hosted version and a local one have separate libraries. The app needs `https` or `localhost`.
 
+## Versions
+
+The number in `package.json` follows [semantic versioning](https://semver.org) and is shown at the bottom of the library menu. For an app that means:
+
+- **major**: older backups or stored essays can no longer be read, or a feature is taken away
+- **minor**: something new
+- **patch**: only fixes
+
+Raise it in the pull request with `npm version minor --no-git-tag-version` (or `major`, `patch`). Once that is on `main` and published, the workflow makes the tag and a GitHub release with notes. A push without a new number makes no release.
+
 ## Not included
 
 Sign-in, sync between devices, sharing links, billing, classrooms, Zotero, online source search, a thesaurus, topic suggestions and native mobile apps.

@@ -90,6 +90,7 @@ Export DOCX, Markdown, LaTeX, and PDF through the browser's print view, with foo
 Recent, Starred, All, folders (nested), saved lists, Notes, References, Trash. Search across names, keywords and text. Status, star, rename, move to folder, trash.
 A saved list looks for essays, sections or both with chosen statuses and keywords, for example everything that is still to do or a draft. It is always up to date.
 Trash keeps items until the user deletes them; permanent delete asks first and also deletes the pictures only that essay used. Deleting a folder offers to keep its essays or trash them.
+The library menu shows the version at the bottom, as a link to its release notes on GitHub.
 
 ## Shortcuts
 Ctrl+Alt+L / P / W / R open Outline / Produce / Rewrite / Reorder. Ctrl+Alt+F full screen. Cmd/Ctrl+Alt+O new outline topic. In Rewrite: Enter new variant, Alt+Enter choose, Cmd/Ctrl+Enter next sentence, Cmd/Ctrl+Shift+Enter previous. Alt+Shift+L save for later, Alt+Shift+N add note, Alt+Shift+M mark for review; these three do nothing while the corkboard is open. Shown in a help dialog.

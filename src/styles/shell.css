@@ -255,6 +255,12 @@
 .library-help {
   margin-top: auto;
 }
+.library-version {
+  align-self: flex-start;
+  margin: -10px 8px 0;
+  color: var(--ink-3);
+  font-size: var(--text-s);
+}
 .library-main {
   overflow: auto;
   padding: 36px clamp(20px, 5vw, 72px) 64px;
@@ -366,6 +372,9 @@
     position: absolute;
     top: 8px;
     right: 12px;
+  }
+  .library-version {
+    margin-top: 4px;
   }
   .library-main {
     padding-top: 20px;
