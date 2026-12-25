@@ -300,6 +300,13 @@ As \citet{lee2019} and others \citep[see][12--14]{muller2020,nobody} say, QUOTE'
     expect(para(`\\begin{tabular*}{5cm}${table}\\end{tabular*}`)).toEqual(['A | B', 'C | D']);
   });
 
+  it('keeps words apart behind logos, notes and lines of their own', () => {
+    expect(shapes('\\renewcommand{\\LaTeX}{\\textsc{L}\\xspace}We use \\LaTeX to write.')).toEqual([['paragraph', 'We use LaTeX to write.']]);
+    expect(shapes('The river\\marginpar{\\footnotesize Note} flows.')).toEqual([['paragraph', 'The river Note flows.']]);
+    expect(shapes('\\centerline{\\bf Thanks}\\nobreak\nThis work')).toHaveLength(2);
+    expect(shapes('\\let\\cmd\\lstinline\\newcommand{\\x}{X}\\newcommand{\\y}{Y} A \\x{} \\y')).toEqual([['paragraph', 'AX Y']]);
+  });
+
   it('gives every picture of a figure its caption', () => {
     const part = (name: string) => `\\begin{subfigure}{4cm}\\includegraphics{images/${name}}\\caption{${name}}\\end{subfigure}`;
     const image = (caption: string) => ['image', { alt: '', caption }];
@@ -308,6 +315,8 @@ As \citet{lee2019} and others \citep[see][12--14]{muller2020,nobody} say, QUOTE'
     expect(shapes('\\begin{figure}\\caption{Above}\\includegraphics{images/a}\\includegraphics{images/b}\\end{figure}')).toEqual([image(''), image('Above')]);
     const above = (name: string) => `\\begin{minipage}{4cm}\\caption{${name}}\\includegraphics{images/${name}}\\end{minipage}`;
     expect(shapes(`\\begin{figure}${above('a')}${above('b')}\\end{figure}`)).toEqual([image('a'), image('b')]);
+    const below = (name: string) => `\\begin{minipage}{4cm}\\includegraphics{images/${name}}\\subcaption{${name}}\\end{minipage}`;
+    expect(shapes(`\\begin{figure}\\caption{Both}${below('a')}${below('b')}\\end{figure}`)).toEqual([image('a'), image('b'), ['paragraph', 'Both']]);
     expect(shapes('\\begin{figure}\\includegraphics{lost}\\caption{Gone}\\includegraphics{images/b}\\caption{b}\\end{figure}')).toEqual([['paragraph', 'Gone'], image('b')]);
   });
 

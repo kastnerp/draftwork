@@ -63,6 +63,8 @@ const JOINED = /^(?:sc|scshape|upshape|mdseries|tt|ttfamily|sf|sffamily|rmfamily
 const ENV_ARGS: Record<string, number> = { multicols: 1, minipage: 1, adjustwidth: 2, spacing: 1, wrapfigure: 2, subfigure: 1, subtable: 1, otherlanguage: 1, adjustbox: 1, wraptable: 2, list: 2, thebibliography: 1 };
 const FORMULAS = /^(?:equation|align|gather|multline|eqnarray|IEEEeqnarray|displaymath|math|alignat|flalign)$/;
 const CODE = /^(?:verbatim|Verbatim|lstlisting|minted|tikzpicture|pgfpicture|algorithm|algorithmic)$/;
+/** Captions, and what they can belong to. */
+const PLACES = /\\(?:((?:sub)?caption(?:of)?(?![a-zA-Z]))|includegraphics|input|include|subfile|begin\s*\{(?:verbatim|Verbatim|lstlisting|minted|tikzpicture|pgfpicture|algorithm))/g;
 const CITE = /^(?!citetext)[a-zA-Z]*[cC]ite[a-zA-Z]*$/;
 /** Languages of babel, to tell them from the other options of a class. */
 const LANGUAGES = /\b(?:acadian|afrikaans|albanian|american|arabic|armenian|australian|n?austrian|azerbaijani|basque|belarusian|bosnian|brazil|brazilian|breton|british|bulgarian|canadian|canadien|catalan|croatian|czech|danish|dutch|english|esperanto|estonian|finnish|francais|french|frenchb|galician|georgian|n?germanb?|greek|hebrew|hindi|hungarian|icelandic|indonesian|interlingua|irish|italian|japanese|kurmanji|latin|latvian|lithuanian|lsorbian|macedonian|magyar|malay|mexican|mongolian|newzealand|norsk|norwegian|nynorsk|occitan|persian|polish|polutonikogreek|portuges|portuguese|romanian|romansh|russian|samin|scottish|serbian|serbianc|slovak|slovene|slovenian|spanish|swedish|n?swissgerman|thai|turkish|UKenglish|ukenglish|ukrainian|USenglish|usenglish|usorbian|vietnamese|welsh)\b/g;
@@ -114,7 +116,7 @@ function environment(tex: string, name: string, from: number): { value: string; 
 const codeEnd = (tex: string, at: number, sign: string): number => at + tex.slice(at, at + 300).split('\n', 1)[0].indexOf(sign) + 1;
 
 /** The start of program code or of an address, where neither a "%" nor a command means anything. */
-const RAW = String.raw`\\begin\s*\{(verbatim|Verbatim|lstlisting|minted|comment|filecontents)(\*?)\}|\\(?:verb|lstinline(?:\[[^\]\n]{0,999}\])?)\*?([^a-zA-Z\s*{[])|\\(?:url|href|nolinkurl|path|lstinline(?:\[[^\]\n]{0,999}\])?)\s*\{`;
+const RAW = String.raw`\\begin\s*\{(verbatim|Verbatim|lstlisting|minted|comment|filecontents)(\*?)\}|\\(?:verb|lstinline(?:\[[^\]\n]{0,999}\])?)\*?([^a-zA-Z\s*{[\\}])|\\(?:url|href|nolinkurl|path|lstinline(?:\[[^\]\n]{0,999}\])?)\s*\{`;
 
 /** Index just behind what begins with `hit`: all of the code or address, or else only `hit`. */
 function rawEnd(tex: string, hit: RegExpExecArray): number {
@@ -241,6 +243,8 @@ class Reader {
   private captions: string[] | null = null;
   /** Whether something to look at stood in the figure since its captions began to wait, even if it is missing here. */
   private drawn = false;
+  /** Whether each caption of the figure stands above its picture. */
+  private above = false;
   private depth = 0;
 
   constructor(private around: LatexSurroundings) {}
@@ -258,7 +262,10 @@ class Reader {
       const first = count && option(tex, count.end);
       end = first?.end ?? count?.end ?? end;
       const body = argument(tex, end);
-      this.macros.set(name, { count: hit[6] ? hit[7].length / 2 : Number(count?.value ?? 0), first: first?.value ?? null, body: body.value });
+      // Files that define the logos draw them, with letters moved up and down.
+      const logo = name.includes('TeX') && SYMBOLS[name];
+      const text = logo ? logo + (/\\xspace\W*$/.test(body.value) ? '\\xspace' : '') : body.value;
+      this.macros.set(name, { count: hit[6] ? hit[7].length / 2 : Number(count?.value ?? 0), first: first?.value ?? null, body: text });
       out += tex.slice(at, hit.index);
       at = start.lastIndex = body.end;
     }
@@ -543,8 +550,8 @@ class Reader {
     }
     if (word === 'caption' || word === 'captionof' || word === 'subcaption') {
       const { value, end } = argument(tex, word === 'captionof' ? skip(1) : skip(0));
-      if (this.captions?.length && this.drawn) {
-        // The captions stand above the pictures, so this one is for the next.
+      if (this.captions?.length && this.drawn && this.above) {
+        // This one is for the next picture.
         this.placeCaptions(out, marks);
         this.drawn = false;
       }
@@ -577,8 +584,7 @@ class Reader {
       return end;
     }
     if (CITE.test(word) && !macro) return this.cite(tex, word, at, out, marks);
-    // Files that define the logos draw them, with letters moved up and down.
-    if (word in SYMBOLS && (!macro || word.includes('TeX'))) {
+    if (word in SYMBOLS && !macro) {
       out.add(SYMBOLS[word], marks);
       return tex.startsWith('{}', at) ? at + 2 : after(at);
     }
@@ -608,12 +614,16 @@ class Reader {
       if (end > at && out.glued() && !JOINED.test(word)) out.add(' ', marks);
       return end;
     }
+    const isLine = /^(?:centerline|frametitle|framesubtitle)$/.test(word);
+    if (isLine) out.end();
+    else if (/^(?:marginpar|marginnote|sidenote)$/.test(word) && out.glued()) out.add(' ', marks);
     for (at = skip(0); tex[at] === '{'; ) {
       const { value, end } = argument(tex, at);
       this.read(value, out, marks);
       if (tex[end] === '{') out.add(' ', marks);
       at = end;
     }
+    if (isLine) out.end();
     return at;
   }
 
@@ -764,11 +774,15 @@ class Reader {
   }
 
   private figure(text: string, out: Blocks, marks: Mark[]) {
-    const [outer, before, drawn] = [this.captions, out.picture, this.drawn];
+    const [outer, before, drawn, above] = [this.captions, out.picture, this.drawn, this.above];
+    // With a caption at both ends, the first is for the whole figure and the others stand below their pictures.
+    const order = Array.from(text.matchAll(PLACES), ([, caption]) => !!caption);
+    this.above = order[0] && !order[order.length - 1];
     [this.captions, out.picture, this.drawn] = [[], null, false];
     this.read(text, out, marks);
     this.placeCaptions(out, marks);
     this.captions = outer;
+    this.above = above;
     out.picture ??= before;
     this.drawn ||= drawn;
   }
