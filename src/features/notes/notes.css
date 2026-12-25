@@ -1,0 +1,82 @@
+.notes-filters {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.notes-list {
+  display: grid;
+  gap: 8px;
+}
+.notes-closed {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.notes-closed strong {
+  font-weight: 600;
+}
+.notes-closed strong .icon {
+  margin-right: 4px;
+  color: var(--blue);
+  vertical-align: -2px;
+}
+.notes-text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.notes-open {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+.notes-open:focus-visible {
+  outline-offset: -1px;
+}
+.notes-open > header {
+  display: flex;
+  align-items: center;
+}
+.notes-open > .button {
+  justify-self: start;
+}
+.notes-title {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  font-weight: 600;
+}
+.notes-title:hover,
+.notes-title:focus {
+  border-bottom-color: var(--rule-strong);
+}
+.notes-links {
+  display: grid;
+  gap: 6px;
+}
+.notes-links li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.notes-links blockquote {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--blue);
+  font-family: var(--read);
+}
+.notes-links button:not(.icon-button) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  text-decoration: underline 1px;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}

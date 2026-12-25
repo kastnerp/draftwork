@@ -1,0 +1,70 @@
+/*
+  Palette: an editor's two-ended pencil. Blue marks what is active or rewritten, red marks what needs
+  attention. Everything else is cool drafting paper, so the pencil marks are the only colour.
+*/
+:root {
+  /* Each colour is light-dark(light theme, dark theme). */
+  color-scheme: light dark;
+
+  --desk: light-dark(#e8ecea, #12181a);
+  --panel: light-dark(#f3f5f4, #181f22);
+  --sheet: light-dark(#fdfefd, #1c2427);
+  --raised: light-dark(#ffffff, #263034);
+  --hover: light-dark(#dfe5e2, #2a3539);
+  --rule: light-dark(#cbd3cf, #344145);
+  --rule-strong: light-dark(#7d8b86, #6d7c79);
+
+  --ink: light-dark(#1a2220, #e4e9e6);
+  --ink-2: light-dark(#46534f, #b4bfbb);
+  --ink-3: light-dark(#586561, #96a39f);
+  --ink-dim: light-dark(#a3aeaa, #56635f);
+
+  --blue: light-dark(#1d4f7c, #92bfe3);
+  --blue-wash: light-dark(#d8e6f2, #233d53);
+  --on-blue: light-dark(#ffffff, #0e1d2a);
+  --red: light-dark(#ad3418, #f39a84);
+  --red-wash: light-dark(#f8e0d8, #4c271d);
+  --on-red: light-dark(#ffffff, #2a0f07);
+  --green: light-dark(#28623f, #93cfa9);
+  --green-wash: light-dark(#dceee2, #203c2b);
+  --ochre-wash: light-dark(#f5e9c4, #463a17);
+
+  /* Section and folder colours. Names match TOPIC_COLORS in core/outline.ts. */
+  --topic-slate: light-dark(#5a6863, #93a39e);
+  --topic-blue: light-dark(#2a6294, #74aede);
+  --topic-green: light-dark(#2c6b46, #76bd92);
+  --topic-ochre: light-dark(#7a550c, #d5a84c);
+  --topic-red: light-dark(#a83d22, #ea8468);
+  --topic-violet: light-dark(#6a4b96, #b296db);
+
+  --shadow: 0 1px 2px light-dark(rgb(20 35 30 / 0.08), rgb(0 0 0 / 0.4)), 0 8px 24px light-dark(rgb(20 35 30 / 0.12), rgb(0 0 0 / 0.5));
+
+  --read: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --ui: Seravek, "Gill Sans Nova", "Segoe UI", Ubuntu, Calibri, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --text-s: 0.8125rem;
+  --text-m: 0.9375rem;
+  --text-l: 1.125rem;
+  --text-xl: 1.75rem;
+
+  --radius: 4px;
+  --bar: 48px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Put data-color on any element and use var(--topic) inside it. */
+[data-color="slate"] { --topic: var(--topic-slate); }
+[data-color="blue"] { --topic: var(--topic-blue); }
+[data-color="green"] { --topic: var(--topic-green); }
+[data-color="ochre"] { --topic: var(--topic-ochre); }
+[data-color="red"] { --topic: var(--topic-red); }
+[data-color="violet"] { --topic: var(--topic-violet); }
+/* The essay setting "Show section colours" is off. */
+[data-plain-topics] [data-color] { --topic: var(--topic-slate); }

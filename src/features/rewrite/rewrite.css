@@ -1,0 +1,120 @@
+.switch span {
+  color: var(--ink-3);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.rewrite-list {
+  margin: 0 -10px;
+}
+.rewrite-list > ul + ul {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.rewrite-list > .empty {
+  padding: 10px;
+}
+
+.rewrite-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font: 1rem / 1.5 var(--read);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.is-heading .rewrite-row {
+  font-weight: 700;
+}
+.rewrite-row:hover {
+  background: var(--hover);
+}
+.rewrite-text {
+  flex: 1;
+  min-width: 0;
+}
+.rewrite-badge {
+  flex: none;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--blue-wash);
+  color: var(--blue);
+  font: 600 var(--text-s) / 20px var(--ui);
+  text-align: center;
+}
+.rewrite-review {
+  align-self: center;
+  color: var(--red);
+  line-height: 0;
+}
+
+.rewrite-open {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 10px;
+  border-left: 3px solid var(--blue);
+  border-radius: 0 6px 6px 0;
+  background: var(--sheet);
+}
+.rewrite-open .rewrite-row {
+  display: block;
+  padding: 0;
+  cursor: default;
+}
+.rewrite-open .rewrite-row:hover {
+  background: none;
+}
+.rewrite-open [role="radiogroup"] {
+  display: grid;
+  gap: 8px;
+}
+.rewrite-variant {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 28px;
+  align-items: start;
+  gap: 8px;
+}
+.rewrite-variant > input {
+  margin-top: 11px;
+}
+.rewrite-variant > .icon-button,
+.rewrite-actions .icon-button {
+  width: 28px;
+}
+.rewrite-variant > .icon-button {
+  margin-top: 3px;
+  color: var(--ink-3);
+}
+.rewrite-variant[data-chosen] .is-field {
+  border-color: var(--blue);
+}
+.rewrite-field p[role="status"] {
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: var(--text-s);
+}
+/* Stays in view while the variants scroll. */
+.rewrite-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: -24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: -10px;
+  padding-bottom: 10px;
+  background: var(--sheet);
+}
+.rewrite-actions .button {
+  margin-right: 6px;
+}

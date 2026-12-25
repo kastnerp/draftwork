@@ -1,0 +1,48 @@
+# Draftwork
+
+A writing app for essays, in four passes: plan an outline, draft without stopping to edit, rewrite sentence by sentence, then put sentences and paragraphs in order. It also has notes, comments, versions, a reference library with citations (APA 7, MLA 9, Chicago author-date), and export to Word, Markdown and PDF.
+
+It runs entirely in the browser. There is no account and no server, and it never contacts another site.
+
+## Run it
+
+Needs Node 22.12 or later.
+
+```bash
+npm install
+npm run dev        # development server
+npm run build      # type check and production build into dist/
+npx vite preview   # serves the build
+```
+
+Checks:
+
+```bash
+npm run typecheck
+npm test           # unit tests
+npm run e2e        # browser tests; needs Google Chrome
+```
+
+The browser tests start their own server on port 4317. Set `E2E_PORT` to use another one.
+
+## Where your work is stored
+
+Everything is in this browser's IndexedDB, in the database `draftwork`. The theme and panel width, and text that was not saved yet when a tab closed, are in `localStorage`.
+
+- Another browser, another profile or another address (also another port) has its own separate library.
+- Clearing the site data deletes the essays. Use Export a full backup in the library menu now and then, and Import a backup to bring it back or move it.
+- The trash keeps essays until you delete them there.
+
+## Hosting
+
+Live at https://patrickkastner.me/draftwork/. Every push to `main` runs the unit tests and the build, then publishes `dist/` to GitHub Pages (`.github/workflows/deploy.yml`).
+
+The site holds no essays. Each visitor's work stays in their own browser, so the hosted version and a local one have separate libraries. The app needs `https` or `localhost`.
+
+## Not included
+
+Sign-in, sync between devices, sharing links, billing, classrooms, Zotero, online source search, a thesaurus, topic suggestions and native mobile apps.
+
+## More
+
+[SPEC.md](SPEC.md) says what the app does. [ARCHITECTURE.md](ARCHITECTURE.md) says how the code fits together.

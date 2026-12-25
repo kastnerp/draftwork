@@ -1,0 +1,76 @@
+.goal-bar {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  /* Room for undo, redo and find. */
+  padding: 0 116px 0 16px;
+  border-top: 1px solid var(--rule);
+  background: var(--sheet);
+}
+.goal-bar button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 28px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-3);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.goal-bar button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.goal-bar progress {
+  width: 96px;
+  height: 5px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  appearance: none;
+  background: var(--rule);
+}
+.goal-bar progress::-webkit-progress-bar {
+  background: var(--rule);
+}
+.goal-bar progress::-webkit-progress-value {
+  background: var(--blue);
+}
+.goal-bar progress::-moz-progress-bar {
+  background: var(--blue);
+}
+.goal-bar progress[data-reached]::-webkit-progress-value {
+  background: var(--green);
+}
+.goal-bar progress[data-reached]::-moz-progress-bar {
+  background: var(--green);
+}
+
+.goal-stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.goal-stats dt {
+  color: var(--ink-2);
+}
+.goal-stats dd {
+  font-variant-numeric: tabular-nums;
+}
+.goal-stats + .hint {
+  margin-top: 8px;
+}
+.goal-form {
+  display: grid;
+  gap: 10px;
+  margin: 26px 0 20px;
+}

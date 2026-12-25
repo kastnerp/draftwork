@@ -1,0 +1,73 @@
+.notes-page-columns {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  align-items: start;
+  gap: 40px;
+}
+.notes-page-list {
+  display: grid;
+  gap: 8px;
+}
+.notes-page-hint {
+  padding-top: 6px;
+}
+
+.notes-page-editor:focus {
+  outline: 0;
+}
+.notes-page-editor {
+  display: grid;
+  gap: 18px;
+  max-width: 680px;
+}
+.notes-page-editor > header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.notes-page-title {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  font: 400 var(--text-l) / 1.4 var(--read);
+}
+.notes-page-title::placeholder {
+  color: var(--ink-3);
+}
+.notes-page-back {
+  display: none;
+}
+.notes-page-links li {
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+.notes-page-links blockquote {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+  font: var(--text-m) / 1.5 var(--read);
+}
+
+/* Phone: the list and the open note take turns. */
+@media (max-width: 820px) {
+  .notes-page-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .notes-page[data-open] .notes-page-list,
+  .notes-page-hint {
+    display: none;
+  }
+  .notes-page-back {
+    display: inline-flex;
+    margin: 0 auto 0 -12px;
+  }
+  .notes-page-editor > header {
+    flex-wrap: wrap;
+  }
+  .notes-page-title {
+    flex-basis: 100%;
+    order: 1;
+  }
+}

@@ -1,0 +1,15 @@
+.export {
+  display: grid;
+  gap: 10px;
+}
+.export .button {
+  justify-content: flex-start;
+}
+.export h3 {
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.export-warning {
+  color: var(--red);
+}

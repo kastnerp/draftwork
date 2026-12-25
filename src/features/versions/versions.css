@@ -1,0 +1,46 @@
+.versions-save {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.versions-save .field {
+  width: 100%;
+}
+.versions-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.versions-open {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  margin-left: -8px;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.versions-open:hover {
+  background: var(--hover);
+}
+.versions-open strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.versions-preview {
+  max-height: 60dvh;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--sheet);
+}
+.versions-preview .document {
+  min-height: 0;
+  padding: 24px 28px;
+  font-size: 1.0625rem;
+}

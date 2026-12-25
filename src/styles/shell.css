@@ -1,0 +1,366 @@
+/* The wordmark is underlined by both ends of the pencil. */
+.wordmark {
+  padding-bottom: 3px;
+  background: linear-gradient(90deg, var(--blue) 0 62%, var(--red) 62%) bottom / 100% 2px no-repeat;
+  color: var(--ink);
+  font: 1.0625rem / 1.2 var(--read);
+  text-decoration: none;
+}
+
+/* Essay workspace */
+
+.workspace {
+  display: grid;
+  grid-template: var(--bar) minmax(0, 1fr) / 40px auto minmax(0, 1fr) auto 48px;
+  grid-template-areas:
+    "bar bar bar bar bar"
+    "left tool sheet panel right";
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.topbar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 16px;
+}
+.crumbs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-left: 20px;
+  color: var(--ink-3);
+}
+.crumbs a {
+  overflow: hidden;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.essay-name {
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+.essay-name:hover {
+  border-bottom-color: var(--rule-strong);
+}
+.save-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: var(--text-s);
+}
+.save-state[data-status="error"] {
+  color: var(--red);
+  font-weight: 600;
+}
+
+/* Writing steps: index tabs on the edge of the page. */
+.rail-left {
+  grid-area: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+}
+.tab {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  padding: 16px 0;
+  border: 0;
+  border-radius: 6px 0 0 6px;
+  background: transparent;
+  color: var(--ink-2);
+  letter-spacing: 0.02em;
+  writing-mode: vertical-rl;
+  cursor: pointer;
+}
+.rail-left .tab {
+  /* Turned to read upwards, so the rounded corners swap sides too. */
+  border-radius: 0 6px 6px 0;
+  transform: rotate(180deg);
+}
+.tab:hover {
+  background: var(--hover);
+}
+.tab[aria-current] {
+  background: var(--panel);
+  color: var(--blue);
+  font-weight: 600;
+  box-shadow: inset -3px 0 var(--blue);
+}
+.workspace[data-tool="produce"] .tab[aria-current] {
+  background: var(--sheet);
+}
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.rail-right {
+  grid-area: right;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-top: 8px;
+}
+
+.tool-panel {
+  position: relative;
+  grid-area: tool;
+  min-height: 0;
+  /* Rails and a text column of 400px, whatever width was chosen. */
+  max-width: min(50vw, 100vw - 488px);
+  background: var(--panel);
+}
+.workspace:has(> .right-panel) > .tool-panel {
+  max-width: calc(100vw - 488px - 332px);
+}
+.resizer {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resizer::after {
+  position: absolute;
+  inset: 0 4px;
+  background: var(--rule);
+  content: "";
+}
+.resizer:hover::after,
+.resizer:focus-visible::after {
+  background: var(--blue);
+}
+.resizer:focus-visible {
+  outline: 0;
+}
+.resizer:focus-visible::after {
+  inset: 0 3px;
+}
+
+.right-panel {
+  position: relative;
+  grid-area: panel;
+  width: 332px;
+  min-height: 0;
+  border-left: 1px solid var(--rule);
+  background: var(--panel);
+}
+.right-panel:focus-visible {
+  outline-offset: -2px;
+}
+.right-panel .panel-head {
+  padding-right: 46px;
+}
+.right-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+}
+
+.sheet {
+  position: relative;
+  display: flex;
+  grid-area: sheet;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--sheet);
+}
+.sheet-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 16px;
+  background: var(--red-wash);
+}
+.sheet-text {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 3;
+  top: 6px;
+  left: 14px;
+}
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+/* No room for three columns: the tool waits behind the panel that was opened on top. */
+@media (min-width: 821px) and (max-width: 1180px) {
+  .workspace:has(> .right-panel) > .tool-panel {
+    display: none;
+  }
+}
+
+/* Library: every page outside an essay */
+
+.library {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  height: 100dvh;
+}
+.library-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow: auto;
+  padding: 18px 12px 12px;
+}
+.library-nav .wordmark {
+  align-self: flex-start;
+  margin: 0 8px 6px;
+}
+.library-nav li > a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.library-nav li > a:hover {
+  background: var(--hover);
+}
+.library-nav a[aria-current] {
+  background: var(--sheet);
+  color: var(--blue);
+  font-weight: 600;
+}
+.library-help {
+  margin-top: auto;
+}
+.library-main {
+  overflow: auto;
+  padding: 36px clamp(20px, 5vw, 72px) 64px;
+  background: var(--sheet);
+}
+.library-main > * {
+  max-width: 920px;
+}
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.page-head h1:focus {
+  outline: 0;
+}
+
+.page-message {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 16px;
+  max-width: 560px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+/* Phone: the text stays on top, the open tool takes the lower part, both rails move to the bottom edge. */
+
+@media (max-width: 820px) {
+  .workspace {
+    grid-template: var(--bar) minmax(0, 1fr) auto auto auto / minmax(0, 1fr);
+    grid-template-areas: "bar" "sheet" "tool" "right" "left";
+  }
+  .crumbs {
+    margin-left: 8px;
+  }
+  .crumbs a,
+  .crumbs span,
+  .topbar > .button {
+    display: none;
+  }
+  .rail-left,
+  .rail-right {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 2px 8px;
+  }
+  .rail-left .tab {
+    width: auto;
+    padding: 10px 12px;
+    border-radius: 0;
+    transform: none;
+    writing-mode: horizontal-tb;
+  }
+  .rail-left .tab[aria-current] {
+    box-shadow: inset 0 3px var(--blue);
+  }
+  .rail-right .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+  .tool-panel {
+    width: auto !important;
+    max-width: none;
+    height: 42dvh;
+    border-top: 1px solid var(--rule);
+  }
+  .resizer {
+    display: none;
+  }
+  .right-panel {
+    z-index: 5;
+    grid-area: sheet / sheet / tool / tool;
+    width: auto;
+    border-left: 0;
+  }
+  /* The links scroll away with the page. */
+  .library {
+    grid-template: auto 1fr / minmax(0, 1fr);
+    height: auto;
+    min-height: 100dvh;
+  }
+  .library-nav {
+    position: relative;
+    gap: 2px;
+    padding: 10px 12px;
+  }
+  .library-nav > ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .library-nav li > a {
+    gap: 6px;
+  }
+  .library-help {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+  }
+  .library-main {
+    padding-top: 20px;
+  }
+}

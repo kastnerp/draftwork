@@ -1,0 +1,16 @@
+.settings-list {
+  display: grid;
+  gap: 14px;
+  margin: 14px 0 22px;
+}
+.settings-list li {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 2px 10px;
+}
+.settings-list input {
+  margin-top: 3px;
+}
+.settings-list p {
+  grid-column: 2;
+}

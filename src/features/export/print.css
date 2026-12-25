@@ -1,0 +1,53 @@
+.print-page {
+  display: none;
+}
+
+@page {
+  margin: 2.5cm;
+}
+
+@media print {
+  html:has(.print-page),
+  html:has(.print-page) body {
+    height: auto;
+    background: none;
+  }
+  body:has(> .print-page) > :not(.print-page) {
+    display: none !important;
+  }
+  .print-page.document {
+    display: block;
+    max-width: none;
+    padding: 0;
+    /* Dark text on paper, whatever theme the app uses. */
+    color-scheme: light;
+    color: var(--ink);
+    font-size: 12pt;
+  }
+  .print-page .print-title {
+    margin-bottom: 1.2em;
+    font-size: 18pt;
+    text-align: center;
+  }
+  .print-page h1,
+  .print-page h2,
+  .print-page h3 {
+    break-after: avoid;
+  }
+  .print-page p {
+    orphans: 2;
+    widows: 2;
+  }
+  .print-page a {
+    color: inherit;
+  }
+  .print-page sup {
+    font-size: 0.7em;
+    line-height: 0;
+  }
+  .print-page .print-entry {
+    padding-left: 1.27cm;
+    text-indent: -1.27cm;
+    break-inside: avoid;
+  }
+}

@@ -1,0 +1,41 @@
+.outline-section {
+  margin-bottom: 10px;
+}
+.outline-section .reorder-row:has(.outline-title) {
+  border-left: 4px solid var(--topic);
+}
+.outline-section .reorder-row:has(.outline-title) > .reorder-handle {
+  height: 32px;
+}
+.outline-section ul {
+  padding-left: 14px;
+}
+.outline-toggle {
+  width: 24px;
+}
+.outline-title {
+  flex: 1;
+  min-width: 0;
+}
+.outline-title button {
+  width: 100%;
+  padding: 5px 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--topic);
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.outline-count {
+  line-height: 32px;
+  color: var(--ink-3);
+  font-size: var(--text-s);
+}
+.outline-new {
+  display: flex;
+  gap: 4px;
+  margin-top: 14px;
+}

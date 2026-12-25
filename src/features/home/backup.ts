@@ -1,0 +1,261 @@
+import { normalizeLink } from '../../core/links';
+import { TOPIC_COLORS } from '../../core/outline';
+import { db } from '../../db/db';
+import { createVersion } from '../../db/repo';
+import { COMMENT_CATEGORIES, type Essay, type EssayComment, type Folder, type Note, type Reference, type Version } from '../../db/types';
+import { parseDoc, type DocJSON } from '../../editor/schema';
+
+const FORMAT = 1;
+
+/** In import order: what an item points at comes before it. */
+const TABLES = ['folders', 'essays', 'notes', 'versions', 'comments', 'references'] as const;
+type TableName = (typeof TABLES)[number];
+
+export interface Records {
+  folders: Folder[];
+  essays: Essay[];
+  notes: Note[];
+  versions: Version[];
+  comments: EssayComment[];
+  references: Reference[];
+}
+
+export const createBackup = (): Promise<string> =>
+  db.transaction('r', db.tables, async () => {
+    const tables = await Promise.all(TABLES.map(async (name) => [name, await db.table(name).toArray()]));
+    return JSON.stringify({ app: 'draftwork', format: FORMAT, exportedAt: Date.now(), ...Object.fromEntries(tables) });
+  });
+
+/* Reading. A backup is a file from outside, so every field is checked and unknown ones are dropped. */
+
+type Read = (value: unknown) => unknown;
+
+const when =
+  (test: (value: unknown) => boolean): Read =>
+  (value) => {
+    if (!test(value)) throw new TypeError(`Unexpected value: ${JSON.stringify(value)?.slice(0, 60)}`);
+    return value;
+  };
+const text = when((v) => typeof v === 'string');
+const id = when((v) => typeof v === 'string' && v !== '');
+const flag = when((v) => typeof v === 'boolean');
+/** Up to the last moment a Date can hold: most numbers here are times. */
+const number = when((v) => Number.isFinite(v) && (v as number) >= 0 && (v as number) <= 8.64e15);
+const oneOf = (...values: readonly unknown[]) => when((v) => values.includes(v));
+const orNull = (read: Read): Read => (v) => (v === null ? null : read(v));
+const optional = (read: Read): Read => (v) => (v === undefined ? undefined : read(v));
+const isList = when(Array.isArray);
+const listOf = (read: Read): Read => (v) => (isList(v) as unknown[]).map(read);
+const object =
+  (fields: Record<string, Read>): Read =>
+  (value) => {
+    when((v) => typeof v === 'object' && v !== null)(value);
+    const found = Object.entries(fields).map(([key, read]) => [key, read((value as Record<string, unknown>)[key])]);
+    return Object.fromEntries(found.filter(([, v]) => v !== undefined));
+  };
+const link: Read = (v) => (text(v) && normalizeLink(v as string) ? v : '');
+
+/** `parseDoc` checks the structure and the marks, but not what is inside citations, which the panels rely on. */
+const doc: Read = (value) => {
+  const node = parseDoc(value as DocJSON);
+  node.descendants((child) => {
+    if ('id' in child.attrs) id(child.attrs.id);
+    if (child.type.name === 'citation') object({ refIds: listOf(id), locator: text })(child.attrs);
+    if (child.type.name === 'footnote') text(child.attrs.text);
+    if (child.type.name === 'outlineTopic') oneOf(...TOPIC_COLORS)(child.attrs.color);
+  });
+  return node.toJSON();
+};
+
+const READ: { [T in TableName]: Record<keyof Records[T][number], Read> } = {
+  folders: { id, name: text, parentId: orNull(id), color: oneOf(...TOPIC_COLORS), createdAt: number },
+  essays: {
+    id,
+    name: text,
+    folderId: orNull(id),
+    status: oneOf('not_started', 'in_progress', 'complete'),
+    starred: flag,
+    trashedAt: orNull(number),
+    createdAt: number,
+    updatedAt: number,
+    revision: number,
+    doc,
+    wordCount: number,
+    goal: object({ target: number, display: oneOf('both', 'progress', 'count', 'hidden') }),
+    settings: object({ copySelected: flag, warnDiscard: flag, outlineColors: flag }),
+    citationStyle: oneOf('apa', 'mla', 'chicago'),
+  },
+  notes: {
+    id,
+    title: text,
+    body: doc,
+    tags: listOf(text),
+    links: listOf(object({ essayId: id, anchorId: optional(id), quote: optional(text) })),
+    pinned: flag,
+    kind: oneOf('note', 'saved'),
+    createdAt: number,
+    updatedAt: number,
+  },
+  versions: { id, essayId: id, name: orNull(text), reason: text, doc, createdAt: number },
+  comments: {
+    id,
+    essayId: id,
+    kind: oneOf('comment', 'needs_work', 'good_work'),
+    category: oneOf(...COMMENT_CATEGORIES),
+    body: text,
+    quote: text,
+    resolvedAt: orNull(number),
+    createdAt: number,
+  },
+  references: {
+    id,
+    type: oneOf('book', 'article', 'website'),
+    title: text,
+    authors: listOf(object({ given: text, family: text })),
+    year: text,
+    container: text,
+    publisher: text,
+    volume: text,
+    issue: text,
+    pages: text,
+    doi: text,
+    url: link,
+    accessed: text,
+    tags: listOf(text),
+  },
+};
+
+/** What to call an item in a message. */
+function labelOf(record: unknown): string {
+  const r = record as Partial<Record<'name' | 'title' | 'quote' | 'reason', unknown>> | null;
+  const name = [r?.name, r?.title, r?.quote, r?.reason].find((v) => typeof v === 'string' && v);
+  return typeof name === 'string' ? `“${name.length > 40 ? `${name.slice(0, 40).trimEnd()}…` : name}”` : 'an item without a name';
+}
+
+/** Throws when the file is not a backup. Items that cannot be read are left out and listed in `damaged`. */
+export function readBackup(json: string): { records: Records; damaged: string[] } {
+  let file: Record<string, unknown> | null = null;
+  try {
+    file = JSON.parse(json);
+  } catch {
+    // Reported below, like any other file that is not a backup.
+  }
+  if (file?.app !== 'draftwork') throw new Error('This file is not a Draftwork backup.');
+  if (file.format !== FORMAT) throw new Error('This backup was made by another version of Draftwork.');
+  const damaged: string[] = [];
+  const tables = TABLES.map((table) => {
+    const rows = file[table];
+    if (!Array.isArray(rows)) throw new Error(`The backup is incomplete: ${table} are missing.`);
+    const read = object(READ[table]);
+    const seen = new Set<unknown>();
+    const good = rows.flatMap((row) => {
+      try {
+        const record = read(row) as Row;
+        // Writing both would keep only the last one, without a word.
+        when(() => !seen.has(record.id))(record.id);
+        seen.add(record.id);
+        return [record];
+      } catch {
+        damaged.push(labelOf(row));
+        return [];
+      }
+    });
+    return [table, good];
+  });
+  return { records: Object.fromEntries(tables), damaged };
+}
+
+/* Writing */
+
+type Row = { id: string; updatedAt?: number; essayId?: string };
+
+function isSame(table: TableName, local: Row, row: Row): boolean {
+  try {
+    // A revision only counts saves on one computer. It says nothing about the content.
+    const plain = (r: unknown) => JSON.stringify({ ...(r as Row), revision: 0 });
+    return plain(object(READ[table])(local)) === plain(row);
+  } catch {
+    return false;
+  }
+}
+
+export interface ImportResult {
+  /** Items here that differ from the backup and are not known to be older. */
+  conflicts: { key: string; label: string }[];
+  /** What was written, or null when nothing was because the conflicts need an answer first. */
+  written: Records | null;
+}
+
+/**
+ * Adds what is missing and replaces what is older than the backup. Where the local item may be the
+ * newer one it writes nothing at all, until it is called again with the keys of the conflicts to
+ * replace; the others stay as they are.
+ */
+export const importBackup = (records: Records, replace?: ReadonlySet<string>): Promise<ImportResult> =>
+  db.transaction('rw', db.tables, async () => {
+    const conflicts: ImportResult['conflicts'] = [];
+    const keptEssays = new Set<string>();
+    const write: Record<string, Row[]> = {};
+    const localEssays = new Map<string, Essay>();
+
+    for (const table of TABLES) {
+      const rows: Row[] = records[table];
+      const locals: (Row | undefined)[] = await db.table(table).bulkGet(rows.map((r) => r.id));
+      write[table] = rows.filter((row, i) => {
+        const local = locals[i];
+        // A comment that is gone from the text the writer keeps was removed there on purpose.
+        if (!local) return !(table === 'comments' && keptEssays.has(row.essayId!));
+        if (table === 'essays') localEssays.set(local.id, local as Essay);
+        if (isSame(table, local, row)) return false;
+        if (row.updatedAt! > local.updatedAt!) return true;
+        const key = `${table}:${row.id}`;
+        conflicts.push({ key, label: labelOf(local) });
+        if (replace?.has(key)) return true;
+        if (table === 'essays') keptEssays.add(row.id);
+        return false;
+      });
+    }
+    if (conflicts.length && !replace) return { conflicts, written: null };
+    const written = write as unknown as Records;
+
+    await db.folders.bulkPut(written.folders);
+    const folders = await repairFolders();
+
+    for (const essay of written.essays) {
+      const local = localEssays.get(essay.id);
+      if (essay.folderId && !folders.has(essay.folderId)) essay.folderId = null;
+      if (!local) continue;
+      if (JSON.stringify(local.doc) !== JSON.stringify(essay.doc)) await createVersion(essay.id, local.doc, 'Before importing a backup');
+      // Tells a tab that has this essay open that its text is no longer the stored one.
+      essay.revision = local.revision + 1;
+    }
+    await db.essays.bulkPut(written.essays);
+
+    const essayIds = new Set(await db.essays.toCollection().primaryKeys());
+    written.versions = written.versions.filter((v) => essayIds.has(v.essayId));
+    written.comments = written.comments.filter((c) => essayIds.has(c.essayId));
+    await db.notes.bulkPut(written.notes);
+    await db.versions.bulkPut(written.versions);
+    await db.comments.bulkPut(written.comments);
+    await db.references.bulkPut(written.references);
+    return { conflicts, written };
+  });
+
+/** Moves folders to the top level when their parent is missing, or when merging put two inside each other. */
+async function repairFolders(): Promise<Map<string, Folder>> {
+  const folders = new Map((await db.folders.toArray()).map((f) => [f.id, f]));
+  const reachesTop = (folder: Folder) => {
+    const seen = new Set<Folder>();
+    for (let at: Folder | undefined = folder; at && !seen.has(at); at = folders.get(at.parentId)) {
+      if (at.parentId === null) return true;
+      seen.add(at);
+    }
+    return false;
+  };
+  for (const folder of folders.values()) {
+    if (reachesTop(folder)) continue;
+    folder.parentId = null;
+    await db.folders.put(folder);
+  }
+  return folders;
+}

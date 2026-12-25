@@ -1,0 +1,199 @@
+import { normalizeLink } from '../../core/links';
+import type { Reference } from '../../db/types';
+import { normalizeDoi } from './styles';
+
+export type NewReference = Omit<Reference, 'id'>;
+
+/** Index just behind the brace that closes the one at `open`, or -1. */
+function closing(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+const ACCENTS: Record<string, string> = {
+  '`': '\u0300', "'": '\u0301', '^': '\u0302', '~': '\u0303', '=': '\u0304', u: '\u0306', '.': '\u0307', '"': '\u0308',
+  r: '\u030a', H: '\u030b', v: '\u030c', d: '\u0323', c: '\u0327', k: '\u0328',
+};
+const LETTERS: Record<string, string> = {
+  ss: 'ß', o: 'ø', O: 'Ø', l: 'ł', L: 'Ł', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', aa: 'å', AA: 'Å', i: 'i', j: 'j', dh: 'ð', DH: 'Ð', th: 'þ', TH: 'Þ',
+  textendash: '–', textemdash: '—', textquoteright: '’', textquoteleft: '‘', ldots: '…', dots: '…',
+};
+
+/** LaTeX text as a person would read it. Unknown commands lose their name and keep their text. */
+function clean(tex: string): string {
+  return tex
+    .replace(/\\([`'^~="]|[uvHcdkr.](?![a-zA-Z]))\s*(?:\{\s*(\\[ij]|[^{}\\])\s*\}|(\\[ij]|[a-zA-Z]))/g, (_, accent, braced, bare) =>
+      `${(braced ?? bare).replace('\\', '')}${ACCENTS[accent]}`.normalize('NFC'),
+    )
+    .replace(/\\([a-zA-Z]+)(?:\{\}|\s+|(?![a-zA-Z]))/g, (_, name) => LETTERS[name] ?? '')
+    .replace(/\\([&%$#_{}])/g, (_, char) => (char === '{' ? '\u0001' : char === '}' ? '\u0002' : char))
+    .replace(/\\\\/g, ' ')
+    .replace(/[{}]/g, '')
+    .replaceAll('\u0001', '{')
+    .replaceAll('\u0002', '}')
+    .replaceAll('---', '—')
+    .replaceAll('--', '–')
+    .replaceAll('``', '“')
+    .replaceAll("''", '”')
+    .replaceAll('~', ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Splits at a separator that is not inside braces. */
+function splitOutside(text: string, separator: RegExp): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '{') {
+      const end = closing(text, i);
+      if (end < 0) break;
+      i = end - 1;
+      continue;
+    }
+    separator.lastIndex = i;
+    const hit = separator.exec(text);
+    if (hit) {
+      parts.push(text.slice(start, i));
+      start = i + hit[0].length;
+      i = start - 1;
+    }
+  }
+  return [...parts, text.slice(start)];
+}
+
+/** "Family, Given", "Family, Jr., Given", "Given von Family" or "{An Organisation}". */
+function parseName(name: string): Reference['authors'][number] {
+  const parts = splitOutside(name, /,/y).map((p) => p.trim());
+  if (parts.length > 2) return { family: clean(parts[0]), given: [parts.slice(2).join(' '), parts[1]].map(clean).filter(Boolean).join(', ') };
+  if (parts.length === 2) return { family: clean(parts[0]), given: clean(parts[1]) };
+  const words = splitOutside(name.trim(), /\s+/y);
+  const particle = words.findIndex((w, i) => i < words.length - 1 && /^\p{Ll}/u.test(clean(w)));
+  const at = particle < 0 ? words.length - 1 : particle;
+  return { family: clean(words.slice(at).join(' ')), given: clean(words.slice(0, at).join(' ')) };
+}
+
+type Fields = Record<string, string>;
+
+const TYPES: Record<string, Reference['type']> = {
+  article: 'article',
+  periodical: 'article',
+  online: 'website',
+  electronic: 'website',
+  www: 'website',
+};
+
+function toReference(kind: string, raw: Fields): NewReference {
+  const get = (...names: string[]) => names.map((n) => clean(raw[n] ?? '')).find(Boolean) ?? '';
+  // An address may hold "~" and "%", which mean something else in LaTeX text.
+  const address = (raw.url || raw.howpublished?.match(/\\url\s*\{([^}]*)\}|https?:\/\/[^\s}]+/)?.slice().reverse().find(Boolean) || '')
+    .replace(/^\{|\}$/g, '')
+    .replace(/\\([%_&#~])/g, '$1')
+    .trim();
+  const url = normalizeLink(address) ?? '';
+  const journal = get('journal', 'journaltitle');
+  const type = TYPES[kind] ?? (kind === 'misc' || kind === 'unpublished' ? (journal ? 'article' : url ? 'website' : 'book') : 'book');
+  const title = [get('title'), get('subtitle')].filter(Boolean).join(': ');
+  const publisher = get('publisher', 'institution', 'school', 'organization');
+  return {
+    type,
+    title,
+    authors: splitOutside(raw.author || raw.editor || '', /\s+and\s+/iy)
+      .filter((n) => n.trim() && n.trim().toLowerCase() !== 'others')
+      .map(parseName),
+    year: get('year') || get('date').slice(0, 4),
+    container: type === 'article' ? journal : type === 'website' ? get('journal', 'organization', 'publisher') : get('booktitle'),
+    publisher: type === 'website' ? '' : publisher,
+    volume: get('volume'),
+    issue: get('number', 'issue'),
+    pages: get('pages').replace(/\s*[-–]+\s*/g, '–'),
+    doi: normalizeDoi(raw.doi?.replace(/[{}\\]/g, '') ?? '') ?? '',
+    url,
+    accessed: get('urldate'),
+    tags: [...new Set(get('keywords').split(/[,;]/).map((t) => t.trim()).filter(Boolean))],
+  };
+}
+
+const MONTHS = Object.fromEntries('jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').map((m) => [m, m]));
+
+/** Reads `name = value, ...` where a value is braced, quoted, a number or a macro, joined with "#". */
+function parseFields(body: string, macros: Fields): Fields {
+  const fields: Fields = {};
+  const start = /\s*,?\s*([^\s=,{}"]+)\s*=\s*/y;
+  let i = 0;
+  for (let hit; (start.lastIndex = i), (hit = start.exec(body)); ) {
+    i = start.lastIndex;
+    let value = '';
+    for (;;) {
+      let end: number;
+      if (body[i] === '{') {
+        end = closing(body, i);
+        if (end < 0) throw new Error('a brace is not closed');
+        value += body.slice(i + 1, end - 1);
+      } else if (body[i] === '"') {
+        end = i + 1;
+        while (end < body.length && body[end] !== '"') end = body[end] === '{' ? Math.max(closing(body, end), end + 1) : end + 1;
+        if (end >= body.length) throw new Error('a quotation mark is not closed');
+        value += body.slice(i + 1, end++);
+      } else {
+        const word = body.slice(i).match(/^[^\s,#{}"]*/)![0];
+        end = i + word.length;
+        value += macros[word.toLowerCase()] ?? word;
+      }
+      const more = body.slice(end).match(/^\s*#\s*/);
+      i = end + (more?.[0].length ?? 0);
+      if (!more) break;
+    }
+    fields[hit[1].toLowerCase()] = value;
+  }
+  if (body.slice(i).replace(/[\s,]/g, '')) throw new Error(`the text near “${body.slice(i).trim().slice(0, 30)}” cannot be read`);
+  return fields;
+}
+
+/** Reads pasted BibTeX. Entries that cannot be read are listed in `problems`; the others still come through. */
+export function parseBibtex(text: string): { references: NewReference[]; problems: string[] } {
+  const references: NewReference[] = [];
+  const problems: string[] = [];
+  const macros: Fields = { ...MONTHS };
+  const head = /@\s*([a-z]+)\s*\{/gi;
+  for (let hit; (hit = head.exec(text)); ) {
+    const kind = hit[1].toLowerCase();
+    const open = head.lastIndex - 1;
+    const end = closing(text, open);
+    const key = kind === 'string' ? '' : (text.slice(open + 1).match(/^\s*([^\s,={}"]*)\s*,/)?.[1] ?? '');
+    const name = key ? `“${key}”` : `Entry ${references.length + problems.length + 1}`;
+    if (end < 0) {
+      // Go on behind this entry's head, so one missing brace does not hide the rest.
+      problems.push(`${name}: the closing brace is missing.`);
+      continue;
+    }
+    head.lastIndex = end;
+    if (kind === 'comment' || kind === 'preamble') continue;
+    const body = text.slice(open + 1, end - 1);
+    try {
+      if (kind === 'string') {
+        Object.assign(macros, parseFields(body, macros));
+        continue;
+      }
+      const reference = toReference(kind, parseFields(body.replace(/^[^,=]*(?:,|$)/, ''), macros));
+      if (reference.title) references.push(reference);
+      else problems.push(`${name}: there is no title.`);
+    } catch (error) {
+      problems.push(`${name}: ${(error as Error).message}.`);
+    }
+  }
+  return { references, problems };
+}
+
+/** True when both describe the same work: one DOI, or the same title, year and first author. */
+export function sameWork(a: NewReference, b: NewReference): boolean {
+  const [x, y] = [normalizeDoi(a.doi), normalizeDoi(b.doi)];
+  if (x && y) return x.toLowerCase() === y.toLowerCase();
+  const key = (r: NewReference) => [r.title, r.year, r.authors[0]?.family ?? ''].join('\n').toLowerCase().trim();
+  return key(a) === key(b);
+}
