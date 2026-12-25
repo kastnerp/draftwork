@@ -1,18 +1,26 @@
-import type { EditorState, Transaction } from '@tiptap/pm/state';
+import { Selection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { changed, coreTr, findBlock } from './blocks';
 import { newId } from './id';
 import { insertBlocks } from './moves';
+import { textblocks } from './outline';
 
-/** Puts pictures below a top-level block, or in the place of an empty paragraph, with room to write on after them. */
-export function insertImages(state: EditorState, imageIds: string[], blockId: string | null): Transaction | null {
+/**
+ * Puts pictures below a top-level block, or in the place of an empty paragraph, with room to write on after them.
+ * The cursor goes there, unless it is to `stay` where it is.
+ */
+export function insertImages(state: EditorState, imageIds: string[], blockId: string | null, stay = false): Transaction | null {
   const { image, paragraph } = state.schema.nodes;
   const found = blockId ? findBlock(state.doc, blockId) : null;
-  const beside = found ? state.doc.child(state.doc.resolve(found.pos).index(0)) : state.doc.lastChild!;
+  const index = found ? state.doc.resolve(found.pos).index(0) : state.doc.childCount - 1;
+  const beside = state.doc.child(index);
   const blank = beside.type === paragraph && !beside.content.size;
   const nodes = imageIds.map((imageId) => image.create({ id: newId(), imageId }));
   if (!nodes.length) return null;
-  if (!blank && beside === state.doc.lastChild) nodes.push(paragraph.create({ id: newId() }));
-  return insertBlocks(state, nodes, { blockId: beside.attrs.id, side: blank ? 'before' : 'after' });
+  const last = nodes.at(-1)!.attrs.id;
+  if (!blank && !state.doc.children.slice(index + 1).flatMap(textblocks).length) nodes.push(paragraph.create({ id: newId() }));
+  const tr = insertBlocks(state, nodes, { blockId: beside.attrs.id, side: blank ? 'before' : 'after' })!;
+  const below = tr.doc.resolve(findBlock(tr.doc, last)!.pos + 1);
+  return tr.setSelection(stay ? state.selection.map(tr.doc, tr.mapping) : Selection.findFrom(below, 1, true)!);
 }
 
 export function setImageText(state: EditorState, pos: number, text: { caption?: string; alt?: string }): Transaction | null {

@@ -74,6 +74,64 @@ test('a picture with its caption is kept, undone and exported', async ({ page })
   await expect(figure.locator('img')).toBeVisible();
 });
 
+test.describe('while pictures are prepared', () => {
+  /** Chooses two pictures that stay in preparation until `ready` is called. */
+  async function slowPictures(page: Page) {
+    await page.evaluate(() => {
+      const { decode } = Image.prototype;
+      const ready = new Promise<void>((resolve) => Object.assign(window, { ready: resolve }));
+      Image.prototype.decode = function () {
+        return ready.then(() => decode.call(this));
+      };
+    });
+    await page.keyboard.type('/pict');
+    await choose(page, () => page.keyboard.press('Enter'), [await picture(page), await picture(page)]);
+  }
+  const ready = (page: Page) => page.evaluate(() => (window as unknown as { ready(): void }).ready());
+  const figures = (page: Page) => editor(page).locator('figure');
+
+  test('the cursor waits and goes below the last one', async ({ page }) => {
+    await newEssay(page, 'Above.\n');
+    await slowPictures(page);
+    await ready(page);
+    await expect(figures(page)).toHaveCount(2);
+    await page.keyboard.type('Below.');
+    await expect(editor(page).locator('p')).toHaveText(['Above.', 'Below.']);
+    await expect(figures(page)).toHaveCount(2);
+  });
+
+  test('a writer who goes on is left alone', async ({ page }) => {
+    await newEssay(page, 'Above.\n');
+    await slowPictures(page);
+    await page.keyboard.type('One wo');
+    await ready(page);
+    await expect(figures(page)).toHaveCount(2);
+    await page.keyboard.type('rd.');
+    await expect(editor(page).locator('p').nth(1)).toHaveText('One word.');
+  });
+
+  test('a writer in another field stays there', async ({ page }) => {
+    await newEssay(page, 'Above.\n');
+    await slowPictures(page);
+    const name = page.getByRole('textbox', { name: 'Essay name' });
+    await name.fill('On ri');
+    await ready(page);
+    await expect(figures(page)).toHaveCount(2);
+    await page.keyboard.type('vers');
+    await expect(name).toHaveValue('On rivers');
+  });
+
+  test('leaving waits for them', async ({ page }) => {
+    await newEssay(page, 'Above.\n');
+    await slowPictures(page);
+    await page.getByRole('link', { name: 'Draftwork, all essays' }).click();
+    await page.waitForTimeout(200);
+    await ready(page);
+    await page.getByRole('link', { name: 'Untitled essay' }).click();
+    await expect(figures(page)).toHaveCount(2);
+  });
+});
+
 test('the page format is kept and used for Word, print and LaTeX', async ({ page }) => {
   await newEssay(page, 'Some text.');
   await tool(page, 'Export');

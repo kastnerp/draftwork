@@ -19,6 +19,7 @@ import { parseDoc, type DocJSON } from '../editor/schema';
 import { CommentHighlights } from '../features/comments/CommentHighlights';
 import { useFullScreen } from '../features/fullscreen/useFullScreen';
 import { GoalIndicator } from '../features/goals/GoalIndicator';
+import { picturesInserted } from '../features/images/files';
 import { Corkboard } from '../features/outline/Corkboard';
 import { produceExtensions } from '../features/produce/extensions';
 import { ProduceTools } from '../features/produce/ProduceTools';
@@ -201,16 +202,18 @@ function OpenEssay({ essay: initial, doc, recovered, blockId }: Loaded & { block
       void saver.flush();
     }
 
-    setLeaveGuard(
-      async () =>
+    setLeaveGuard(async () => {
+      await picturesInserted();
+      return (
         (await saver.flush()) ||
         confirm({
           title: 'Leave without saving?',
           body: 'The last changes could not be saved. They are lost if you leave now.',
           confirmLabel: 'Leave',
           danger: true,
-        }),
-    );
+        })
+      );
+    });
     const onHide = () => document.visibilityState === 'hidden' && saver.flushOnHide();
     const onPageHide = () => saver.flushOnHide();
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
