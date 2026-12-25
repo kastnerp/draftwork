@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBibtex, sameWork } from './bibtex';
+import { parseBibtex, sameWork, writeBibtex } from './bibtex';
 
 const one = (text: string) => {
   const { references, problems } = parseBibtex(text);
@@ -60,6 +60,12 @@ describe('parseBibtex', () => {
     ]);
     expect(one("@book{k, title={na{\\\"\\i}ve ``quotes'' --- 5\\% of Stra{\\ss}e}}").title).toBe('naïve “quotes” — 5% of Straße');
     expect(one('@book{k, title={The $\\alpha$ of \\textasciitilde{}x, a -{}- b}}').title).toBe('The α of ~x, a -- b');
+  });
+
+  it('keeps amounts of money, also when it reads its own file back', () => {
+    const [money] = parseBibtex(String.raw`@book{a, title={Living on \$5 to \$10 a day}}`).references;
+    expect(money.title).toBe('Living on $5 to $10 a day');
+    expect(parseBibtex(writeBibtex([{ ...money, id: 'a' }]).text).references[0].title).toBe(money.title);
   });
 
   it('chooses the type and where the container comes from', () => {

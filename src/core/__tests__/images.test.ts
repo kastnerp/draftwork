@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { topBlock } from '../blocks';
 import { insertImages, setImageText } from '../images';
 import { caretInBlock } from '../outline';
-import { cursor, ids, image, li, p, run, stateOf, ul } from './helpers';
+import { cursor, ids, image, li, p, run, stateOf, topic, ul } from './helpers';
 
 const kinds = (state: ReturnType<typeof stateOf>) => state.doc.children.map((n) => n.attrs.imageId ?? n.textContent);
 
@@ -29,6 +29,9 @@ describe('pictures', () => {
     const between = insert(stateOf(p('a', 'Text'), image('g', '', 'old')));
     expect(kinds(between)).toEqual(['Text', 'one', 'two', '', 'old']);
     expect(above(between)).toBe('two');
+
+    // A topic below: the next words would become part of its title.
+    expect(kinds(insert(stateOf(p('a', 'Text'), topic('t', 'Next'), p('b', 'After'))))).toEqual(['Text', 'one', 'two', '', 'Next', 'After']);
 
     const typing = cursor(stateOf(p('a', 'Text'), p('b', 'Next')), 9);
     const { $from } = insert(typing, true).selection;

@@ -66,7 +66,8 @@ function clean(tex: string): string {
     .replace(/\\([`'^~="]|[uvHcdkr.](?![a-zA-Z]))\s*(?:\{\s*(\\[ij]|[^{}\\])\s*\}|(\\[ij]|[a-zA-Z]))/g, (_, accent, braced, bare) =>
       `${(braced ?? bare).replace('\\', '')}${ACCENTS[accent]}`.normalize('NFC'),
     )
-    .replace(/\$([^$]*\\[^$]*)\$/g, '$1{}')
+    // An escaped dollar sign is money, not the start of a formula.
+    .replace(/(\\[\s\S])|\$((?:[^$\\]|\\[\s\S])*)\$/g, (all, escaped, inside) => escaped ?? (inside.includes('\\') ? `${inside}{}` : all))
     .replace(/\\([a-zA-Z]+)(?:\{\}|\s+|(?![a-zA-Z]))/g, (_, name) => aside(LETTERS[name] ?? MATH[name] ?? ''))
     .replace(/\\([^a-zA-Z])/g, (_, char) => (/[&%$#_{}]/.test(char) ? aside(char) : /[\\\s,;:]/.test(char) ? ' ' : ''))
     .replaceAll('---', '—')
