@@ -227,22 +227,40 @@ As \citet{lee2019} and others \citep[see][12--14]{muller2020,nobody} say, QUOTE'
   });
 
   it('stays fast when nothing is closed', () => {
-    for (const part of ['\\url{', '\\item[', '\\\\[', '\\verb|', '\\title[', '{a', '\\iffalse ']) {
+    const parts = ['\\url{', '\\item[', '\\\\[', '\\verb|', '\\title[', '{a', '\\iffalse '].map((part) => part.repeat(40_000));
+    for (const tex of [...parts, `\\usepackage[${'main=german'.repeat(10_000)}`]) {
       const start = performance.now();
       try {
-        read(part.repeat(40_000));
+        read(tex);
       } catch (error) {
         expect((error as Error).message).toMatch(/too many braces/);
       }
       expect(performance.now() - start).toBeLessThan(2000);
     }
+    const start = performance.now();
     expect(parseBibtex('@book{'.repeat(40_000)).references).toEqual([]);
+    expect(parseBibtex(`@book{a, title={Costs $${'\\a '.repeat(40_000)}}}`).references).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 
   it('keeps words apart, and together, around commands that print nothing', () => {
     expect(para('The river\\index{river} flows.\\label{a} Then\\hspace{0pt} on.')).toEqual(['The river flows. Then on.']);
     expect(para('\\newcommand{\\wb}{Water Board\\xspace}The \\wb met. The \\wb, a \\wb{} b')).toEqual(['The Water Board met. The Water Board, a Water Board b']);
     expect(para('\\newcommand{\\be}{\\begin{quote}}\\newcommand{\\ee}{\\end{quote}}A\\be B \\ee C')).toEqual(['A', 'paragraph,B', 'C']);
+    expect(para('\\IEEEPARstart{T}{his} T{\\sc he} {\\Large O}{\\large nce} well-\\allowbreak known {\\fontseries{b}\\selectfont Bold} A\\hfil B')).toEqual(['This The Once well-known Bold A B']);
+  });
+
+  it('writes out macros that begin or end a formula, but not in program code', () => {
+    const macros = '\\newcommand{\\eqn}[1]{\\be #1 \\ee}\\newcommand{\\bea}{\\be\\begin{array}{l}}\\newcommand{\\eea}{\\end{array}\\ee}\\newcommand{\\be}{\\begin{equation}}\\newcommand{\\ee}{\\end{equation}}';
+    const half = '\\frac{1}{2}';
+    expect(para(`${macros}A \\eqn{${half}} B \\bea ${half} \\eea`)).toEqual(['A', `\\begin{equation} ${half} \\end{equation}`, 'B', `\\begin{equation}\\begin{array}{l} ${half} \\end{array}\\end{equation}`]);
+    expect(para(`${macros}Write \\verb|\\be| and \\lstinline{\\ee}.\\begin{verbatim}\n\\be\n\\newcommand{\\x}{y\n\\end{verbatim}End.`)).toEqual(['Write \\be and \\ee.', '\\behardBreak\\newcommand{\\x}{y', 'End.']);
+    // One that uses itself must not grow until no macro is read any more.
+    expect(para(`\\newcommand{\\tm}{TM}\\newcommand{\\a}{\\begin{quote}${'\\a'.repeat(99)}}Go \\tm`)).toEqual(['Go TM']);
+  });
+
+  it('writes the names of TeX as words, however a file draws them', () => {
+    expect(para('\\def\\LaTeX{L\\kern-.36em\\raise.3ex\\hbox{A}\\TeX}We use \\LaTeX{} and \\BibTeX.')).toEqual(['We use LaTeX and BibTeX.']);
   });
 
   it('takes a % in program code as a sign', () => {
@@ -262,11 +280,15 @@ As \citet{lee2019} and others \citep[see][12--14]{muller2020,nobody} say, QUOTE'
     const { cited, doc } = read('A\\footnote{See \\cite[45]{muller2020}.} \\citeauthor{lee2019} wrote \\citetitle{lee2019-2}.');
     expect(cited).toEqual(['mul', 'lee', 'web']);
     expect(shape(doc)).toEqual(['doc', ['paragraph', 'A', ['footnote', { text: 'See (Müller and Institute of Rivers and Roads, 2020, 45).' }], ' Lee wrote ', 'italic|Maps', '.']]);
+    expect(para('\\citeauthor[4]{lee2019} \\citeyearpar[45]{lee2019}, \\citeyear[6]{lee2019}, \\citetitle[7]{lee2019-2}')).toEqual(['Lee, 4 (2019, 45), 2019, 6, italic|Maps, 7']);
   });
 
   it('reads the quotation marks of csquotes and of German', () => {
     expect(para('\\enquote{A \\enquote{b}} \\textcquote[12]{lee2019}{Said}')[0]).toBe('“A ‘b’” “Said” citation,[object Object]');
     expect(para('\\usepackage[ngerman]{babel}\\begin{document}\\enquote{Hallo} "`Stra"se"\' und "Uber\\end{document}')).toEqual(['„Hallo“ „Straße“ und Über']);
+    const quoted = (options: string) => para(`${options}\\begin{document}\\enquote{a} "a\\end{document}`)[0];
+    for (const options of ['\\documentclass[ngerman,english]{a}\\usepackage{babel}', '\\documentclass[ngerman]{a}\\usepackage[english]{babel}', '\\usepackage[main=english,ngerman]{babel}']) expect(quoted(options)).toBe('“a” "a');
+    for (const options of ['\\usepackage[ngerman,provide=*]{babel}', '\\usepackage[naustrian]{babel}', '\\usepackage[main=ngerman,english]{babel}', '\\documentclass[ngerman,12pt]{a}']) expect(quoted(options)).toBe('„a“ ä');
     expect(shapes('\\begin{displaycquote}[7]{lee2019}Long.\\end{displaycquote}')).toEqual([
       ['blockquote', ['paragraph', 'Long. ', ['citation', { refIds: ['lee'], locator: '7' }]]],
     ]);
@@ -284,6 +306,9 @@ As \citet{lee2019} and others \citep[see][12--14]{muller2020,nobody} say, QUOTE'
     expect(shapes(`\\begin{figure}${part('a')}${part('b')}\\caption{Both}\\end{figure}`)).toEqual([image('a'), image('b'), ['paragraph', 'Both']]);
     expect(shapes('\\begin{figure}\\subfloat[One]{\\includegraphics{images/a}}\\end{figure}')).toEqual([image('One')]);
     expect(shapes('\\begin{figure}\\caption{Above}\\includegraphics{images/a}\\includegraphics{images/b}\\end{figure}')).toEqual([image(''), image('Above')]);
+    const above = (name: string) => `\\begin{minipage}{4cm}\\caption{${name}}\\includegraphics{images/${name}}\\end{minipage}`;
+    expect(shapes(`\\begin{figure}${above('a')}${above('b')}\\end{figure}`)).toEqual([image('a'), image('b')]);
+    expect(shapes('\\begin{figure}\\includegraphics{lost}\\caption{Gone}\\includegraphics{images/b}\\caption{b}\\end{figure}')).toEqual([['paragraph', 'Gone'], image('b')]);
   });
 
   it('keeps numbers with units as LaTeX and counts them', () => {

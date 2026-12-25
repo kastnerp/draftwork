@@ -38,7 +38,7 @@ const SYMBOLS: Record<string, string> = {
   quotesinglbase: '‚', guilsinglleft: '‹', guilsinglright: '›', glqq: '„', grqq: '“', glq: '‚', grq: '‘', flqq: '«', frqq: '»', flq: '‹', frq: '›', dq: '"', textelp: '[…]', sep: '· ',
   textdollar: '$', textpercent: '%', textperthousand: '‰', textmu: 'µ', textohm: 'Ω', textcelsius: '°C', textonehalf: '½', textonequarter: '¼', textthreequarters: '¾', textperiodcentered: '·',
   textbullet: '•', textdegree: '°', degree: '°', textregistered: '®', texttrademark: '™', copyright: '©', textcopyright: '©', S: '§', P: '¶', pounds: '£', textsterling: '£',
-  euro: '€', texteuro: '€', dag: '†', ddag: '‡', slash: '/', textrightarrow: '→', textleftarrow: '←', texttimes: '×', textpm: '±', TeX: 'TeX', LaTeX: 'LaTeX', LaTeXe: 'LaTeX2e',
+  euro: '€', texteuro: '€', dag: '†', ddag: '‡', slash: '/', textrightarrow: '→', textleftarrow: '←', texttimes: '×', textpm: '±', TeX: 'TeX', LaTeX: 'LaTeX', LaTeXe: 'LaTeX2e', BibTeX: 'BibTeX',
   quad: ' ', qquad: ' ', space: ' ', enspace: ' ', hfill: ' ', nobreakspace: '\u00a0', newline: '\n', linebreak: '\n',
 };
 /** What a quotation mark and the sign behind it stand for in German text. */
@@ -53,15 +53,19 @@ const SILENT: Record<string, number> = {
   pagestyle: 1, thispagestyle: 1, pagenumbering: 1, bibliographystyle: 1, bibliography: 1, addbibresource: 1, nocite: 1, index: 1, addcontentsline: 3, hypersetup: 1, geometry: 1, graphicspath: 1,
   textcolor: 1, color: 1, colorbox: 1, definecolor: 3, fontsize: 2, selectlanguage: 1, foreignlanguage: 1, setstretch: 1, linespread: 1, captionsetup: 1, hyphenation: 1, multicolumn: 2, multirow: 2, cline: 1, cmidrule: 1,
   cellcolor: 1, rowcolor: 1, columncolor: 1, rowcolors: 3, arrayrulecolor: 1, specialrule: 3, hhline: 1, noalign: 1, rotatebox: 1, adjustbox: 1, fcolorbox: 2, phantom: 1, hphantom: 1, vphantom: 1,
-  hyperlink: 1, hypertarget: 1, texorpdfstring: 1, pdfbookmark: 2, chaptermark: 1, sectionmark: 1, enlargethispage: 1, sisetup: 1, lettrine: 0,
+  hyperlink: 1, hypertarget: 1, texorpdfstring: 1, pdfbookmark: 2, chaptermark: 1, sectionmark: 1, enlargethispage: 1, sisetup: 1, lettrine: 0, IEEEPARstart: 0, PARstart: 0, dropcap: 0,
   tnoteref: 1, corref: 1, fnref: 1, inst: 1, orcidID: 1,
-  resizebox: 2, scalebox: 1, parbox: 1, raisebox: 1, rule: 2, markboth: 2, markright: 1, theoremstyle: 1, setmainfont: 1, setsansfont: 1, setmonofont: 1, fontfamily: 1, bibitem: 1, newtheorem: 2, pagecolor: 1, setlist: 1,
+  resizebox: 2, scalebox: 1, parbox: 1, raisebox: 1, rule: 2, markboth: 2, markright: 1, theoremstyle: 1, setmainfont: 1, setsansfont: 1, setmonofont: 1, fontfamily: 1, fontencoding: 1, fontseries: 1, fontshape: 1, bibitem: 1, newtheorem: 2, pagecolor: 1, setlist: 1,
 };
+/** Commands that can stand inside a word. */
+const JOINED = /^(?:sc|scshape|upshape|mdseries|tt|ttfamily|sf|sffamily|rmfamily|selectfont|normalsize|tiny|scriptsize|footnotesize|small|[lL]arge|LARGE|[hH]uge|allowbreak|nobreak|nolinebreak)$/;
 /** Environments whose arguments are not text, with their number. */
 const ENV_ARGS: Record<string, number> = { multicols: 1, minipage: 1, adjustwidth: 2, spacing: 1, wrapfigure: 2, subfigure: 1, subtable: 1, otherlanguage: 1, adjustbox: 1, wraptable: 2, list: 2, thebibliography: 1 };
 const FORMULAS = /^(?:equation|align|gather|multline|eqnarray|IEEEeqnarray|displaymath|math|alignat|flalign)$/;
 const CODE = /^(?:verbatim|Verbatim|lstlisting|minted|tikzpicture|pgfpicture|algorithm|algorithmic)$/;
 const CITE = /^(?!citetext)[a-zA-Z]*[cC]ite[a-zA-Z]*$/;
+/** Languages of babel, to tell them from the other options of a class. */
+const LANGUAGES = /\b(?:acadian|afrikaans|albanian|american|arabic|armenian|australian|n?austrian|azerbaijani|basque|belarusian|bosnian|brazil|brazilian|breton|british|bulgarian|canadian|canadien|catalan|croatian|czech|danish|dutch|english|esperanto|estonian|finnish|francais|french|frenchb|galician|georgian|n?germanb?|greek|hebrew|hindi|hungarian|icelandic|indonesian|interlingua|irish|italian|japanese|kurmanji|latin|latvian|lithuanian|lsorbian|macedonian|magyar|malay|mexican|mongolian|newzealand|norsk|norwegian|nynorsk|occitan|persian|polish|polutonikogreek|portuges|portuguese|romanian|romansh|russian|samin|scottish|serbian|serbianc|slovak|slovene|slovenian|spanish|swedish|n?swissgerman|thai|turkish|UKenglish|ukenglish|ukrainian|USenglish|usenglish|usorbian|vietnamese|welsh)\b/g;
 /** Numbers and units of siunitx. */
 const AMOUNT = /^(?:(?:SI|qty|num)(?:list|range|product)?|si|unit|ang)$/;
 
@@ -109,28 +113,27 @@ function environment(tex: string, name: string, from: number): { value: string; 
 /** Index just behind the sign that ends program code in a line, as in \verb|x|, or else `at`, where the code begins. */
 const codeEnd = (tex: string, at: number, sign: string): number => at + tex.slice(at, at + 300).split('\n', 1)[0].indexOf(sign) + 1;
 
+/** The start of program code or of an address, where neither a "%" nor a command means anything. */
+const RAW = String.raw`\\begin\s*\{(verbatim|Verbatim|lstlisting|minted|comment|filecontents)(\*?)\}|\\(?:verb|lstinline(?:\[[^\]\n]{0,999}\])?)\*?([^a-zA-Z\s*{[])|\\(?:url|href|nolinkurl|path|lstinline(?:\[[^\]\n]{0,999}\])?)\s*\{`;
+
+/** Index just behind what begins with `hit`: all of the code or address, or else only `hit`. */
+function rawEnd(tex: string, hit: RegExpExecArray): number {
+  const at = hit.index + hit[0].length;
+  if (hit[1]) return environment(tex, hit[1] + hit[2], at).end;
+  if (hit[3]) return codeEnd(tex, at, hit[3]);
+  return hit[0].length > 2 && hit[0].endsWith('{') ? Math.max(at, closing(tex, at - 1)) : at;
+}
+
 /** Without comments. A "%" in an address or in program code is not one. */
 function withoutComments(tex: string): string {
-  const next = /\\begin\s*\{(verbatim|Verbatim|lstlisting|minted|comment|filecontents)(\*?)\}|\\(?:verb|lstinline(?:\[[^\]\n]{0,999}\])?)\*?([^a-zA-Z\s*{[])|\\(?:url|href|nolinkurl|path|lstinline(?:\[[^\]\n]{0,999}\])?)\s*\{|\\[\s\S]|%[^\n]*(?:\n[ \t]*(\n?))?/g;
+  const next = new RegExp(String.raw`${RAW}|\\[\s\S]|%[^\n]*(?:\n[ \t]*(\n?))?`, 'g');
   let out = '';
   let at = 0;
   for (let hit; (hit = next.exec(tex)); ) {
     out += tex.slice(at, hit.index);
-    at = next.lastIndex;
+    at = next.lastIndex = rawEnd(tex, hit);
     if (hit[0][0] === '%') out += hit[4] ? '\n\n' : '';
-    else if (hit[1]) {
-      const { end } = environment(tex, hit[1] + hit[2], at);
-      if (!/^(?:comment|filecontents)$/.test(hit[1])) out += tex.slice(hit.index, end);
-      at = end;
-    } else if (hit[3]) {
-      at = codeEnd(tex, at, hit[3]);
-      out += tex.slice(hit.index, at);
-    } else if (/\{$/.test(hit[0]) && hit[0].length > 2) {
-      const end = closing(tex, at - 1);
-      at = end < 0 ? at : end;
-      out += tex.slice(hit.index, at);
-    } else out += hit[0];
-    next.lastIndex = at;
+    else if (!/^(?:comment|filecontents)$/.test(hit[1])) out += tex.slice(hit.index, at);
   }
   const parts = (out + tex.slice(at)).split(/\\fi\b/);
   const last = parts.pop()!;
@@ -236,22 +239,26 @@ class Reader {
   private quotes = 0;
   /** Captions of the figure at hand that no picture stood in front of. */
   private captions: string[] | null = null;
+  /** Whether something to look at stood in the figure since its captions began to wait, even if it is missing here. */
+  private drawn = false;
   private depth = 0;
 
   constructor(private around: LatexSurroundings) {}
 
   /** Learns \newcommand and \def, and returns the text without them. */
   takeMacros(tex: string): string {
-    const start = /\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand)\*?\s*(?:\{\s*\\([a-zA-Z]+)\s*\}|\\([a-zA-Z]+))|\\def\s*\\([a-zA-Z]+)((?:#\d)*)\s*(?=\{)/g;
+    const start = new RegExp(String.raw`${RAW}|\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand)\*?\s*(?:\{\s*\\([a-zA-Z]+)\s*\}|\\([a-zA-Z]+))|\\def\s*\\([a-zA-Z]+)((?:#\d)*)\s*(?=\{)`, 'g');
     let out = '';
     let at = 0;
     for (let hit; (hit = start.exec(tex)); ) {
-      let end = start.lastIndex;
-      const count = hit[3] ? null : option(tex, end);
+      let end = (start.lastIndex = rawEnd(tex, hit));
+      const name = hit[4] ?? hit[5] ?? hit[6];
+      if (!name) continue;
+      const count = hit[6] ? null : option(tex, end);
       const first = count && option(tex, count.end);
       end = first?.end ?? count?.end ?? end;
       const body = argument(tex, end);
-      this.macros.set(hit[1] ?? hit[2] ?? hit[3], { count: hit[3] ? hit[4].length / 2 : Number(count?.value ?? 0), first: first?.value ?? null, body: body.value });
+      this.macros.set(name, { count: hit[6] ? hit[7].length / 2 : Number(count?.value ?? 0), first: first?.value ?? null, body: body.value });
       out += tex.slice(at, hit.index);
       at = start.lastIndex = body.end;
     }
@@ -261,14 +268,28 @@ class Reader {
   /** Writes out macros such as \be for \begin{equation}: read on their own, they would lose what they begin or end. */
   private withoutHalves(tex: string): string {
     const count = (body: string, part: RegExp) => body.match(part)?.length ?? 0;
-    const halves = new Map([...this.macros].filter(([, { body }]) => count(body, /\\begin\s*\{/g) !== count(body, /\\end\s*\{/g)));
-    if (!halves.size) return tex;
-    const command = /\\(?:([a-zA-Z]+)|[\s\S])/g;
+    const halves = () => new Map([...this.macros].filter(([, { body }]) => count(body, /\\begin\s*\{/g) !== count(body, /\\end\s*\{/g)));
+    // The bodies of other macros use them too, and are halves themselves or whole after that.
+    for (let round = 0; round < 4; round++) {
+      const found = halves();
+      for (const [name, macro] of this.macros) {
+        this.active.add(name);
+        macro.body = this.writeOut(macro.body, found);
+        this.active.delete(name);
+      }
+    }
+    return this.writeOut(tex, halves());
+  }
+
+  private writeOut(tex: string, macros: Map<string, Macro>): string {
+    if (!macros.size) return tex;
+    const command = new RegExp(String.raw`${RAW}|\\(?:([a-zA-Z@]+)|[\s\S])`, 'g');
     let out = '';
     let at = 0;
     for (let hit; (hit = command.exec(tex)); ) {
-      const macro = halves.get(hit[1]);
-      if (!macro) continue;
+      command.lastIndex = rawEnd(tex, hit);
+      const macro = macros.get(hit[4]);
+      if (!macro || this.active.has(hit[4])) continue;
       const { text, end } = this.fill(macro, tex, command.lastIndex);
       if (this.tooMuch(text)) break;
       out += tex.slice(at, hit.index) + text;
@@ -522,7 +543,12 @@ class Reader {
     }
     if (word === 'caption' || word === 'captionof' || word === 'subcaption') {
       const { value, end } = argument(tex, word === 'captionof' ? skip(1) : skip(0));
-      if (this.captions && !out.picture) this.captions.push(value);
+      if (this.captions?.length && this.drawn) {
+        // The captions stand above the pictures, so this one is for the next.
+        this.placeCaptions(out, marks);
+        this.drawn = false;
+      }
+      if (this.captions && !this.drawn) this.captions.push(value);
       else this.caption(value, out, marks, this.captions && out.picture);
       return end;
     }
@@ -535,6 +561,7 @@ class Reader {
     }
     if (word === 'input' || word === 'include' || word === 'subfile') {
       const { value, end } = argument(tex, at);
+      this.drawn = true;
       this.missing.files.push(value.trim());
       return end;
     }
@@ -550,7 +577,8 @@ class Reader {
       return end;
     }
     if (CITE.test(word) && !macro) return this.cite(tex, word, at, out, marks);
-    if (word in SYMBOLS && !macro) {
+    // Files that define the logos draw them, with letters moved up and down.
+    if (word in SYMBOLS && (!macro || word.includes('TeX'))) {
       out.add(SYMBOLS[word], marks);
       return tex.startsWith('{}', at) ? at + 2 : after(at);
     }
@@ -577,7 +605,7 @@ class Reader {
     // Unknown: what follows in braces is read as text. Two such texts are two words.
     if (tex[at] !== '[' && tex[at] !== '{') {
       const end = after(at);
-      if (end > at && out.glued()) out.add(' ', marks);
+      if (end > at && out.glued() && !JOINED.test(word)) out.add(' ', marks);
       return end;
     }
     for (at = skip(0); tex[at] === '{'; ) {
@@ -628,6 +656,7 @@ class Reader {
   }
 
   private picture(path: string, alt: string): DocJSON | null {
+    this.drawn = true;
     const file = this.around.picture(path.trim());
     if (!file) {
       this.missing.pictures.push(path.trim());
@@ -665,20 +694,25 @@ class Reader {
       for (const key of keys) if (!this.around.source(key)) this.missing.sources.push(key);
       const lost = keys.filter((key) => !this.around.source(key));
       const prefix = this.plain(before);
+      const locator = this.plain(where);
+      const place = locator && `, ${locator}`;
       if (prefix) out.add(`${prefix} `, marks);
       if (/^cite(?:year|date)/.test(name) && !lost.length) {
-        const years = found.map((ref) => ref.year).join(', ');
+        const years = found.map((ref) => ref.year).join(', ') + place;
         return out.add(name === 'citeyearpar' ? `(${years})` : years, marks);
       }
-      if (/^citetitle/.test(name) && !lost.length) return out.add(found.map((ref) => ref.title).join(', '), [...marks, { type: 'italic' }]);
+      if (/^citetitle/.test(name) && !lost.length) {
+        out.add(found.map((ref) => ref.title).join(', '), [...marks, { type: 'italic' }]);
+        return place && out.add(place, marks);
+      }
       // "As \textcite{lee} says" needs the name in the sentence.
       if (/^(?:textcites?|citet|citea$|citeauthor|citealt|citeasnoun)/.test(name) && found.length) out.add(found.map(surnames).join(', '), marks);
-      if (/^citeauthor/.test(name) && !lost.length) return;
+      if (/^citeauthor/.test(name) && !lost.length) return place && out.add(place, marks);
       if (found.length) {
         if (/^(?:textcites?|citet|citea$|citealt|citeasnoun)/.test(name)) out.add(' ', marks);
-        out.put({ type: 'citation', attrs: { refIds: found.map((ref) => ref.id), locator: this.plain(where) } }, marks);
+        out.put({ type: 'citation', attrs: { refIds: found.map((ref) => ref.id), locator } }, marks);
       }
-      if (lost.length) out.add(`${found.length ? ' ' : ''}[${lost.join(', ')}${where && !found.length ? `, ${this.plain(where)}` : ''}]`, marks);
+      if (lost.length) out.add(`${found.length ? ' ' : ''}[${lost.join(', ')}${found.length ? '' : place}]`, marks);
     });
     return at;
   }
@@ -688,6 +722,7 @@ class Reader {
     const { value: inside, end } = environment(tex, full, head);
     const name = full.replace(/\*$/, '');
     if (CODE.test(name)) {
+      this.drawn = true;
       out.end();
       const lines = inside.replace(/^(?:\[[^\]\n]*\]|\{[^}\n]*\})*[ \t]*\n/, '').replace(/\s+$/, '').split('\n');
       const content = lines.flatMap((text, n): DocJSON[] => [...(n ? [{ type: 'hardBreak' }] : []), ...(text ? [{ type: 'text', text }] : [])]);
@@ -728,16 +763,22 @@ class Reader {
     return end;
   }
 
-  /** A caption that stands above the pictures belongs to the last one. */
   private figure(text: string, out: Blocks, marks: Mark[]) {
-    const [outer, before] = [this.captions, out.picture];
-    const captions: string[] = (this.captions = []);
-    out.picture = null;
+    const [outer, before, drawn] = [this.captions, out.picture, this.drawn];
+    [this.captions, out.picture, this.drawn] = [[], null, false];
     this.read(text, out, marks);
-    this.captions = null;
-    for (const value of captions) this.caption(value, out, marks, out.picture);
+    this.placeCaptions(out, marks);
     this.captions = outer;
     out.picture ??= before;
+    this.drawn ||= drawn;
+  }
+
+  /** The captions that wait belong to the last picture. */
+  private placeCaptions(out: Blocks, marks: Mark[]) {
+    const captions = this.captions!;
+    this.captions = null;
+    for (const value of captions) this.caption(value, out, marks, out.picture);
+    this.captions = [];
   }
 
   /** The caption goes into the picture. Without one, or when that has a caption, it is a paragraph. */
@@ -838,8 +879,10 @@ export function readLatex(source: string, around: LatexSurroundings): LatexText 
   const top = used.length > 2 ? 1 : 2;
   reader.level = (command) => Math.min(3, top + Math.max(0, used.indexOf(command)));
 
-  // The last language is that of the text.
-  reader.german = /\\documentclass\s*\[[^\]\\]*german|\\usepackage\s*(?:\[[^\]\\]*(?:german|main\s*=\s*n?german[^\]\\]*)\s*\]\s*\{babel\}|\{n?german\})/.test(whole);
+  const options = [...whole.slice(0, start?.index).matchAll(/\\(?:documentclass\s*\[([^\]\\]*)|usepackage\s*(?:\[([^\]\\]*)\]\s*\{babel\}|\{(n?german)\}))/g)].map((hit) => hit.slice(1).join('')).join();
+  // Without a main language, the last one is that of the text.
+  const language = options.match(/\bmain\s*=\s*\w+/g)?.pop() ?? options.match(LANGUAGES)?.pop() ?? '';
+  reader.german = /(?:germanb?|austrian)$/.test(language);
 
   const lines = (tex: string) => reader.plain(tex.replace(/\\(?:and|IEEEauthorblockA)(?![a-zA-Z])/g, '\\\\'), false).split('\n').map((line) => line.trim()).filter(Boolean);
   const title = lines(named('title')[0] ?? '').join(' ') || null;
