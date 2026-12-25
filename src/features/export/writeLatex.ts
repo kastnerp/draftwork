@@ -23,7 +23,7 @@ const STYLES: Record<CitationStyle, string> = {
 };
 
 /** Everything pdfLaTeX prints without more packages. Other writing systems and symbols need LuaLaTeX. */
-const BEYOND_PDFLATEX = /[^\u0000-\u017f\u0218-\u021b\u2010-\u2015\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2116\u2122\u2190-\u2193\u2212]/;
+const BEYOND_PDFLATEX = /[^\u0000-\u0125\u0128-\u0137\u0139-\u013e\u0141-\u0148\u014a-\u0165\u0168-\u017e\u0218-\u021b\u2010-\u2015\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2116\u2122\u2190-\u2193\u2212]/;
 const HEADINGS = ['section', 'subsection', 'subsubsection'];
 /** Text width of the page in pixels, 96 to the inch. */
 const PAGE_WIDTH = 605;
@@ -49,7 +49,8 @@ export function writeLatex({ title, blocks, cite, style, cited, format, bibliogr
     // BibLaTeX writes "p." itself.
     const where = escapeTex(locator.trim().replace(/^pp?(?:\.\s*|\s+)(?=[\divxlcdm])/i, '')).replace(/(\d)\s*[-–—]\s*(?=\d)/g, '$1--');
     const note = where && `[{${where}}]`;
-    const command = !note || known.length === 1 ? `\\parencite${note}{${known.join(',')}}` : `\\parencites${note}{${known[0]}}{${known.slice(1).join(',')}}`;
+    // The group ends the list of sources: \parencites would take a "[" in the text behind it too.
+    const command = !note || known.length === 1 ? `\\parencite${note}{${known.join(',')}}` : `{\\parencites${note}{${known[0]}}{${known.slice(1).join(',')}}}`;
     return command + (missing ? ' (missing source)' : '');
   }
 
@@ -151,7 +152,7 @@ export function writeLatex({ title, blocks, cite, style, cited, format, bibliogr
     needs.add('\\setlistdepth{20}\\renewlist{itemize}{itemize}{20}\\setlist[itemize]{label=\\textbullet}\\renewlist{enumerate}{enumerate}{20}\\setlist[enumerate]{label=\\arabic*.}');
   }
   const sources = bibliography.entries.length > 0;
-  const unicode = BEYOND_PDFLATEX.test(title + format.byline + body + bib);
+  const unicode = BEYOND_PDFLATEX.test(escapeTex(title + format.byline) + body + bib);
   const { font, size, spacing, titlePage, byline, pageNumbers } = format;
   const [plain, modern] = FONT_LINES[font];
   const lines = [
@@ -159,7 +160,7 @@ export function writeLatex({ title, blocks, cite, style, cited, format, bibliogr
     `% From Draftwork. Open it in Overleaf, or run: latexmk ${unicode ? '-lualatex' : '-pdf'} ${name}.tex`,
     `\\documentclass[${size}pt,a4paper${titlePage ? ',titlepage' : ''}]{${size > 12 ? 'ext' : ''}article}`,
     '\\usepackage{iftex}',
-    `\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  ${plain}\n\\else\n  \\usepackage{fontspec}\n  ${modern}\n\\fi`,
+    `\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\DeclareUnicodeCharacter{2212}{\\textminus}\n  ${plain}\n\\else\n  \\usepackage{fontspec}\n  ${modern}\n\\fi`,
     '\\usepackage[margin=2.5cm]{geometry}',
     '\\usepackage{parskip}',
     '\\usepackage{setspace}',

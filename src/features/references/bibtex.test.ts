@@ -59,6 +59,7 @@ describe('parseBibtex', () => {
       'Kurt Gödel', 'Paul Erdős', 'Hans Ørsted', 'José Muñoz', 'Émile François',
     ]);
     expect(one("@book{k, title={na{\\\"\\i}ve ``quotes'' --- 5\\% of Stra{\\ss}e}}").title).toBe('naïve “quotes” — 5% of Straße');
+    expect(one('@book{k, title={The $\\alpha$ of \\textasciitilde{}x, a -{}- b}}').title).toBe('The α of ~x, a -- b');
   });
 
   it('chooses the type and where the container comes from', () => {
