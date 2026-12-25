@@ -14,17 +14,17 @@ const tool = (page: Page, name: string) => page.getByRole('navigation', { name: 
 const panel = (page: Page, name: string) => page.getByRole('region', { name });
 
 /** A real picture, drawn by the browser. */
-const picture = async (page: Page, name = 'map.png') => ({
+const picture = async (page: Page, name = 'map.png', height = 120) => ({
   name,
   mimeType: 'image/png',
   buffer: Buffer.from(
-    await page.evaluate(() => {
-      const canvas = Object.assign(document.createElement('canvas'), { width: 300, height: 120 });
+    await page.evaluate((height) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 300, height });
       const context = canvas.getContext('2d')!;
       context.fillStyle = '#2a6294';
-      context.fillRect(0, 0, 300, 120);
+      context.fillRect(0, 0, 300, height);
       return canvas.toDataURL('image/png').split(',')[1];
-    }),
+    }, height),
     'base64',
   ),
 });
@@ -42,9 +42,9 @@ async function exported(page: Page, button: string) {
   return { name: file.suggestedFilename(), data: readFileSync((await file.path())!) };
 }
 
-async function insertPicture(page: Page) {
+async function insertPicture(page: Page, height?: number) {
   await page.keyboard.type('/pict');
-  await choose(page, () => page.keyboard.press('Enter'), [await picture(page)]);
+  await choose(page, () => page.keyboard.press('Enter'), [await picture(page, 'map.png', height)]);
   await expect(editor(page).locator('figure img')).toBeVisible();
 }
 
@@ -155,6 +155,41 @@ test('the page format is kept and used for Word, print and LaTeX', async ({ page
   await expect(format.getByLabel('Font')).toHaveValue('Georgia');
   await expect(format.getByLabel('Line spacing')).toHaveValue('2');
   await expect(format.getByLabel('Under the title')).toHaveValue('Ann Lee\nCourse');
+});
+
+test('print is dark on white and fits the page, whatever the theme', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('draftwork:theme', 'dark'));
+  await newEssay(page, 'Some text.\n');
+  await insertPicture(page, 2000);
+  await tool(page, 'Export');
+  const format = panel(page, 'Export');
+  await format.getByLabel('Font').selectOption('Arial');
+  await format.getByLabel('Size').selectOption('10 pt');
+  await format.getByLabel('Page numbers').selectOption('Top right');
+  await format.getByLabel('Title page').click();
+  await format.getByLabel('Under the title').fill(`https://docs.google.com/${'x'.repeat(400)}`);
+  await page.evaluate(() => (window.print = () => void document.body.setAttribute('data-printed', '')));
+  await format.getByRole('button', { name: /^Print/ }).click();
+  await expect(page.locator('body[data-printed]')).toHaveCount(1);
+  await page.emulateMedia({ media: 'print' });
+
+  // Page numbers take their colour from the root element. What is too wide makes the browser shrink every page.
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+  expect(await page.locator('.print-page style').textContent()).toContain('font: 10pt Arial');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.locator('.print-page img').evaluate((img) => img.clientHeight / innerHeight)).toBeCloseTo(0.85);
+});
+
+test('a Markdown file brings its pictures in, and says when one has no place', async ({ page }) => {
+  await newEssay(page, 'Old.');
+  await tool(page, 'Export');
+  const src = `data:image/png;base64,${(await picture(page)).buffer.toString('base64')}`;
+  const text = `Before ![One](${src}) after[^1].\n\n![][image1]\n\n[^1]: A note ![with a map](${src}).\n\n[image1]: <${src}>\n`;
+  await choose(page, () => panel(page, 'Export').getByRole('button', { name: 'Choose files' }).click(), [{ name: 'doc.md', mimeType: 'text/markdown', buffer: Buffer.from(text) }]);
+  await expect(page.getByText('1 picture could not be read.')).toBeVisible();
+  await expect(editor(page).locator('figure img')).toHaveCount(2);
+  await expect(editor(page).getByRole('img', { name: 'One' })).toHaveJSProperty('naturalWidth', 300);
+  await expect(editor(page).locator('p').filter({ hasText: /\S/ })).toHaveText(['Before', /^after/]);
 });
 
 test('a LaTeX file comes in with its sources and pictures', async ({ page }) => {

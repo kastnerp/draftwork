@@ -33,8 +33,15 @@ async function importEssay(file: File, files: File[], folderId: string | null): 
     const latex = /\.(?:tex|ltx|latex)$/i.test(file.name) ? await withSources(text, files) : null;
     const read: ImportedText = latex?.text ?? (/\.(?:md|markdown|mdown)$/i.test(file.name) ? readMarkdown(text) : { title: null, doc: readText(text), pictures: new Map() });
     const doc = parseDoc(read.doc);
+    const placed = new Set<string>();
+    doc.descendants((node) => void (node.type.name === 'image' && placed.add(node.attrs.imageId)));
     let unread = 0;
     for (const [id, picture] of read.pictures) {
+      // A footnote, for example, cannot hold a picture.
+      if (!placed.has(id)) {
+        unread++;
+        continue;
+      }
       const blob = typeof picture === 'string' ? await fetch(picture).then((r) => r.blob()) : picture;
       await storeImage(blob, id).catch(() => unread++);
     }
