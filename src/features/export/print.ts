@@ -23,10 +23,10 @@ const FAMILIES: Record<PageFormat['font'], string> = {
 };
 
 /** Page numbers in the margin: Chrome and its relatives print them, other browsers leave them out. */
-function pageStyle({ pageNumbers, titlePage }: PageFormat): string {
+function pageStyle({ font, size, pageNumbers, titlePage }: PageFormat): string {
   if (pageNumbers === 'none') return '';
   const box = pageNumbers === 'top' ? '@top-right' : '@bottom-center';
-  return `@page { ${box} { content: counter(page); } }${titlePage ? ` @page :first { ${box} { content: none; } }` : ''}`;
+  return `@page { ${box} { content: counter(page); font: ${size}pt ${FAMILIES[font]}; } }${titlePage ? ` @page :first { ${box} { content: none; } }` : ''}`;
 }
 
 /**
