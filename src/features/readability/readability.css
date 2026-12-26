@@ -1,0 +1,84 @@
+/* A band under the words like a highlighter pen, so that a comment on the same text stays visible above it. */
+.issue {
+  border-radius: 2px;
+  background: linear-gradient(transparent 45%, var(--issue) 45%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.issue-veryHard {
+  --issue: var(--red-wash);
+}
+.issue-hard {
+  --issue: var(--ochre-wash);
+}
+/* Words inside a hard sentence: their whole height, or the bands would merge. */
+.issue-weak {
+  background: var(--blue-wash);
+}
+.issue-simpler {
+  background: var(--violet-wash);
+}
+
+.readability-grade {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  color: var(--ink-2);
+}
+.readability-grade strong {
+  color: var(--ink);
+  font: 700 var(--text-xl) / 1.2 var(--read);
+}
+.readability-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0 14px;
+  font-weight: 600;
+}
+.readability-kinds {
+  display: grid;
+  gap: 10px;
+}
+.readability-kinds li {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  gap: 0 10px;
+}
+.readability-kinds input {
+  margin-top: 3px;
+}
+.readability-kinds .hint {
+  grid-column: 2;
+}
+.readability-count {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.readability-here {
+  margin: 26px 0 20px;
+}
+.readability-quote {
+  margin: 4px 0 8px;
+  color: var(--ink-2);
+  font-family: var(--read);
+}
+.readability-here .rows li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+}
+.readability-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.readability-steps [role="status"] {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: var(--text-s);
+}

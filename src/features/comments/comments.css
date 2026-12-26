@@ -1,0 +1,83 @@
+.comments-hint {
+  margin-bottom: 14px;
+}
+.comments-new {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.comments-new blockquote {
+  max-height: 6.5em;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--read);
+  overflow-wrap: anywhere;
+}
+.comments-buttons,
+.comments-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.comments-filters {
+  margin-bottom: 6px;
+}
+.comments-filters select {
+  flex: 1 1 120px;
+  width: auto;
+}
+.comments-list > .card {
+  --kind: var(--rule-strong);
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding-bottom: 4px;
+  border-left: 3px solid var(--kind);
+}
+.comments-list > li[data-kind="needs_work"] {
+  --kind: var(--red);
+}
+.comments-list > li[data-kind="good_work"] {
+  --kind: var(--green);
+}
+.comments-list header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.comments-list header .icon {
+  color: var(--kind);
+}
+.comments-list header span {
+  margin-left: auto;
+}
+.comments-quote {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--read);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+button.comments-quote {
+  cursor: pointer;
+}
+button.comments-quote:hover {
+  color: var(--blue);
+}
+.comments-quote em {
+  color: var(--red);
+  font: 600 var(--text-s) var(--ui);
+}
+.comments-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comments-list footer {
+  display: flex;
+  justify-content: space-between;
+}
+.comments-list footer .button {
+  padding-inline: 0;
+}

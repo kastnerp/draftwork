@@ -1,0 +1,87 @@
+/* The toolbar is placed inside the scrolling text, so it moves with the selection. */
+.sheet-text {
+  position: relative;
+}
+.bubble {
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+.bubble-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 340px;
+  max-width: calc(100vw - 40px);
+}
+.bubble-link .input {
+  flex: 1;
+  width: 0;
+}
+.bubble-link p {
+  flex-basis: 100%;
+  padding: 0 6px 3px;
+  color: var(--red);
+  font-size: var(--text-s);
+}
+.document .selection {
+  background: var(--blue-wash);
+}
+
+.slash-anchor {
+  z-index: 20;
+}
+.slash-menu {
+  position: static;
+}
+.slash-menu button[aria-selected="true"] {
+  background: var(--blue-wash);
+}
+
+.produce-bar {
+  position: absolute;
+  z-index: 3;
+  right: 8px;
+  bottom: 2px;
+  display: flex;
+}
+
+/* Above the text and not on top of it, where it would hide what it finds. */
+.find {
+  display: grid;
+  order: -1;
+  grid-template-columns: minmax(0, 400px);
+  justify-content: end;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--raised);
+}
+.find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.find-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.find-count {
+  min-width: 62px;
+  color: var(--ink-3);
+  font-size: var(--text-s);
+  text-align: center;
+  white-space: nowrap;
+}
+.find-match {
+  background: var(--ochre-wash);
+}
+.find-current {
+  outline: 2px solid var(--red);
+}

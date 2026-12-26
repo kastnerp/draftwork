@@ -1,0 +1,167 @@
+/* Also used by the Outline panel, which shares the rows, places and drag preview. */
+
+.reorder-area {
+  height: 100%;
+  outline: 0;
+}
+
+.reorder-topic {
+  margin: 22px 0 10px;
+  padding-left: 10px;
+  border-left: 4px solid var(--topic);
+  color: var(--topic);
+  overflow-wrap: anywhere;
+}
+.reorder-heading {
+  margin: 14px 0 12px;
+  font: 700 var(--text-m) / 1.35 var(--read);
+}
+.reorder-card {
+  margin: 14px 0;
+  padding: 6px 6px 6px 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--sheet);
+}
+.reorder-card > .empty {
+  padding: 4px 12px;
+}
+.reorder-paragraphs li {
+  margin: 8px 0;
+}
+.reorder-paragraphs .reorder-row {
+  border: 1px solid var(--rule);
+  background: var(--sheet);
+}
+.reorder-paragraphs .reorder-text {
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
+
+.reorder-row {
+  display: flex;
+  /* Clear of the sticky switch when it is scrolled into view. */
+  scroll-margin: 52px 0 12px;
+  align-items: flex-start;
+  border-radius: var(--radius);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.reorder-row:hover {
+  background: var(--hover);
+}
+.reorder-row[data-active] {
+  box-shadow: inset 3px 0 var(--blue);
+}
+.reorder-row[data-selected] {
+  background: var(--blue-wash);
+}
+.reorder-row[data-dragged],
+.reorder-area[data-dragging] .reorder-row[data-selected] {
+  opacity: 0.45;
+}
+
+.reorder-handle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-3);
+  cursor: grab;
+  /* Lets a finger drag from here; the rest of the row still scrolls the list. */
+  touch-action: none;
+}
+.reorder-area[data-dragging],
+.reorder-area[data-dragging] * {
+  cursor: grabbing;
+}
+
+.reorder-pick {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px 5px 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font: 0.96875rem / 1.4 var(--read);
+  text-align: left;
+  overflow-wrap: anywhere;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+.reorder-pick[data-type="heading"] {
+  font-weight: 700;
+}
+.reorder-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.reorder-mark {
+  margin-left: 4px;
+  color: var(--blue);
+  font: var(--text-s) var(--ui);
+  white-space: nowrap;
+}
+.reorder-mark.is-review {
+  color: var(--red);
+}
+
+/* Takes no room, so the list does not move while something is dragged over it. */
+.reorder-slot {
+  position: relative;
+  height: 0;
+}
+.reorder-slot[data-over]::after {
+  position: absolute;
+  z-index: 1;
+  inset: -2px 0 auto;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--blue);
+  content: "";
+}
+/* In the middle of the gap between two cards, and with a name: a line there looks like the first place in a card. */
+.reorder-slot[data-new] {
+  top: -7px;
+}
+.reorder-topic + .reorder-slot[data-new],
+.reorder-heading + .reorder-slot[data-new],
+.reorder-slot[data-new]:first-child {
+  top: -2px;
+}
+.reorder-slot[data-new][data-over]::after {
+  inset: -9px 0 auto;
+  height: 18px;
+  color: var(--on-blue);
+  content: "New paragraph";
+  font-size: var(--text-s);
+  line-height: 18px;
+  text-indent: 28px;
+}
+
+.reorder-ghost {
+  overflow: hidden;
+  /* Below and beside the pointer, so the place and the line of text after it stay visible. */
+  position: relative;
+  top: 30px;
+  left: 16px;
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 10px;
+  border: 1px solid var(--blue);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
